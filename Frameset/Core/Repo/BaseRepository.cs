@@ -245,7 +245,7 @@ namespace Frameset.Core.Repo
                     ];
                     parameters.AddRange(ParameterHelper.AddQueryParam(dao, content, updateBuilder, 0,
                         out _, sqlOperator, values));
-                    updateBuilder.Append(")");
+                    updateBuilder.Append(Constants.CHAR_RIHGTCLAUSE);
                     V obj = Activator.CreateInstance<V>();
                     return RepositoryHelper.ExecuteInTransaction<V, int>(GetDao(), updateBuilder.ToString(), obj,
                         (command, _) =>
@@ -407,7 +407,7 @@ namespace Frameset.Core.Repo
                         command.CommandText = querySql;
                         List<V> list = GetDao().QueryModelsBySql<V>(command, []);
 
-                        PageDTO<V> ret = new(totalCount, query.PageSize, list);
+                        PageDTO<V> ret = new(totalCount, query.PageSize, query.CurrentPage, list);
                         return ret;
                     }
                 }
@@ -500,12 +500,12 @@ namespace Frameset.Core.Repo
                         {
                             if (methodMap.TryGetValue(generateKey, out MethodParam? param))
                             {
-                                param.Setter(input,ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
+                                param.Setter(input, ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
                             }
                         }
                         else
                         {
-                            paramMap.TryAdd(generateKey,ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
+                            paramMap.TryAdd(generateKey, ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
                         }
                     }
 

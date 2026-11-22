@@ -3,6 +3,7 @@ using Frameset.Core.Common;
 using Frameset.Core.Linq;
 using Frameset.Core.Service;
 using Frameset.Core.Utils;
+using Frameset.Web.Model.System;
 using Frameset.Web.Model.User;
 using Frameset.Web.Utils;
 using Frameset.WebMvc.Dto;
@@ -45,6 +46,31 @@ namespace Frameset.WebMvc.Services.System.Impl
         {
             int count = Query().Count(u => u.RoleCode.Equals(roleCode) && u.Status.Equals(Constants.VALID));
             return count < 1;
+        }
+        public bool SaveRolesRights(string[] ids, string resId)
+        {
+            try
+            {
+                SetAutoCommit(false);
+                dbContext.RemoveByFields<SysResourceRole, long>(nameof(SysResourceRole.ResId),
+                    Constants.SqlOperator.EQ, [Convert.ToInt64(resId)]);
+                for (int i = 0; i < ids.Length; i++)
+                {
+                    SysResourceRole resourceRole = new()
+                    {
+                        ResId = Convert.ToInt64(resId),
+                        RoleId = Convert.ToInt64(ids[i]),
+                    };
+                    dbContext.SaveEntity(resourceRole);
+                }
+                dbContext.SaveChanges();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                ResetCommitStatus();
+            }
+            return false;
         }
     }
 }

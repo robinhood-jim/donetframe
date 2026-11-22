@@ -1,8 +1,6 @@
 ﻿using Frameset.Core.Annotation;
 using Frameset.Core.Common;
-using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
-using Frameset.Core.Repo;
 using Frameset.Core.Service;
 using Frameset.Web.Model.Org;
 using Frameset.Web.Model.User;
@@ -25,35 +23,25 @@ namespace Frameset.WebMvc.Services.Org.Impl
             Enterprise enterprise = dbContext.GetById<Enterprise, long>(info.EntId);
             Employer employer = dbContext.GetById<Employer, long>(enterprise.OwnerId);
             Trace.Assert(employer != null, "");
-            SingleFilterConditionBuilder build = SingleFilterConditionBuilder.NewBuilder<SysUser>();
-            build.AddEq(nameof(SysUser.EmployerId), enterprise.OwnerId).AddEq(nameof(SysUser.AccountType), WebConstants.ACCOUNT_TYPE.EMPLOYER);
-            List<SysUser> users = dbContext.QueryByCondition<SysUser>(build.Build());
+
+            //List<SysUser> users = dbContext.QueryByCondition<SysUser>(build.Build());
+            List<SysUser> users = dbContext.Query<SysUser>().Where(u => u.EmployeeId == enterprise.OwnerId && u.AccountType.Equals(WebConstants.ACCOUNT_TYPE.EMPLOYER)).ToList();
             //get enterprise employer 
             if (!users.IsNullOrEmpty())
             {
                 SysUser employerUser = users[0];
-                RepositoryHelper.ExecuteInTransaction(dbContext.GetDao(), cmd =>
+                TenantUser user = new TenantUser
                 {
-                    TenantUser tuser = new TenantUser()
-                    {
-                        UserId = employerUser.Id,
-                        TenantId = tenantId,
-                        Type = (int)WebConstants.ACCOUNT_TYPE.ORGADMIN,
-                    };
-                    InsertSegment insertSegment = SqlUtils.GetInsertSegment(dbContext.GetDao(), tuser);
-                    dbContext.GetDao().SaveEntity(cmd, tuser, insertSegment);
-
-                    return 1;
-                });
-
-
+                    UserId = employerUser.Id,
+                    TenantId = tenantId,
+                    Type = (int)WebConstants.ACCOUNT_TYPE.ORGADMIN,
+                };
+                return dbContext.SaveEntity<TenantUser>(user);
             }
             else
             {
                 throw new ConfigMissingException("employer does't have any valid account!");
             }
-
-            return true;
         }
 
         public List<Dictionary<string, object>> GetUserTenants(long userId)

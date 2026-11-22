@@ -19,7 +19,7 @@ namespace Frameset.Office.Excel.Util
     {
         public T Current => current;
 
-        object IEnumerator.Current => Current;
+        object IEnumerator.Current => Current!;
 
         internal WorkBook workBook;
         internal int trackedRowIndex = 0;
@@ -422,7 +422,7 @@ namespace Frameset.Office.Excel.Util
             cells = new List<Cell>(prop.CellProps.Count);
             for (int i = 0; i < prop.CellProps.Count; i++)
             {
-                cells.Add(null);
+                cells.Add(null!);
             }
         }
         internal abstract void GetNext();

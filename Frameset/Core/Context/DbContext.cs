@@ -4,11 +4,13 @@ using Frameset.Core.Dao;
 using Frameset.Core.Dao.Handler;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
-using Frameset.Core.Model;
+using Frameset.Core.Linq;
 using Frameset.Core.Query;
 using Frameset.Core.Query.Dto;
 using Frameset.Core.Repo;
 using Frameset.Core.Utils;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using Serilog.Events;
@@ -21,14 +23,11 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Frameset.Core.Context
 {
     public partial class DbContext : AbstractDbContext
     {
-        private readonly Timer _timer;
-        private readonly AtomicBoolean _refreshTag;
 
         public DbContext(string defaultDs = "core", bool autoScan = true)
         {
@@ -38,18 +37,15 @@ namespace Frameset.Core.Context
             {
                 List<Type> types = ClassUtils.ScanTypesWithAttribute(typeof(MappingEntityAttribute), (t) =>
                 {
-                    return (t.GetCustomAttributes(typeof(MappingEntityAttribute), false).Length > 0 && (t.GetCustomAttribute(typeof(MappingEntityAttribute)) as MappingEntityAttribute).DsName.Equals(ContextName)) || t.GetCustomAttributes(typeof(TableAttribute), false).Length > 0;
+                    return (t.GetCustomAttributes(typeof(MappingEntityAttribute), false).Length > 0 && (t.GetCustomAttribute(typeof(MappingEntityAttribute)) as MappingEntityAttribute)!.DsName.Equals(ContextName)) || t.GetCustomAttributes(typeof(TableAttribute), false).Length > 0;
                 });
-                RegisterExists(types.ToArray());
+                CrudUtils.RegisterExists(this, types.ToArray());
             }
             dao = DAOFactory.GetAdoDao(defaultDs);
-            _timer = new Timer(new TimerCallback(OnTimerEvent));
-            _timer.Change(60000 * 2, 60000 * 5);
-            _refreshTag = new AtomicBoolean(false);
         }
         public void RegisterModels(Type[] models)
         {
-            RegisterExists(models);
+            CrudUtils.RegisterExists(this, models);
         }
 
         public override bool SaveEntity<V>(V entity)
@@ -65,7 +61,7 @@ namespace Frameset.Core.Context
                 IUnitofWork unitofWork = GetUnitofWork();
                 CheckUnitWorkState(unitofWork);
                 InsertSegment segment = SqlUtils.GetInsertSegment(GetDao(), entity);
-                return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), segment.InsertSql, entity, (command, v) => DoInsert(command, segment, v)) > 0;
+                return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), segment.InsertSql, entity, (command, v) => CrudUtils.DoInsert(this, GetDao(), command, segment, v)) > 0;
             }
             else
             {
@@ -94,7 +90,7 @@ namespace Frameset.Core.Context
                         InsertSegment segment = SqlUtils.GetInsertSegment(GetDao(), v);
                         command.CommandText = segment.InsertSql;
                         command.Parameters.Clear();
-                        return DoInsert(command, segment, v);
+                        return CrudUtils.DoInsert(this, GetDao(), command, segment, v);
                     });
                 }
                 else
@@ -134,7 +130,7 @@ namespace Frameset.Core.Context
                 UpdateSegment segment = SqlUtils.GetUpdateSegment(GetDao(), origin, entity);
                 if (segment.UpdateRequired)
                 {
-                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), segment.UpdateSql, entity, (command, v) => DoUpdate(command, segment, entity) > 0);
+                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), segment.UpdateSql, entity, (command, v) => CrudUtils.DoUpdate(this, GetDao(), command, segment, entity) > 0);
                 }
                 return false;
             }
@@ -154,7 +150,7 @@ namespace Frameset.Core.Context
                 {
                     IUnitofWork unitofWork = GetUnitofWork();
                     CheckUnitWorkState(unitofWork);
-                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, v) => DoDelete(command, entityType, pks.Cast<object>().ToList()));
+                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, v) => CrudUtils.DoDelete(GetDao(), command, entityType, pks.Cast<object>().ToList()));
                 }
                 GetCurrentUpdateEntry().Delete<V, P>(pks);
                 return pks.Count;
@@ -180,15 +176,12 @@ namespace Frameset.Core.Context
             {
                 IUnitofWork unitofWork = GetUnitofWork();
                 CheckUnitWorkState(unitofWork);
-                return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, _) => DoDelete(command, entityType, pkList.Cast<object>().ToList()));
+                return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, _) => CrudUtils.DoDelete(GetDao(), command, entityType, pkList.Cast<object>().ToList()));
             }
             GetCurrentUpdateEntry().Delete<V, P>([.. pkList.Cast<P>()]);
             return pkList.Count;
         }
-
-
-
-        public override int RemoveLogic<V, P>(List<P> pks, string logicColumn, int status)
+        /*public override int RemoveLogic<V, P>(List<P> pks, string logicColumn, int status)
         {
             Type entityType = typeof(V);
             CheckTypeExists(entityType);
@@ -220,7 +213,7 @@ namespace Frameset.Core.Context
                 return pks.Count;
             }
             return -1;
-        }
+        }*/
 
         public override V GetById<V, P>(P pk, bool ignoreLogic = false)
         {
@@ -301,7 +294,6 @@ namespace Frameset.Core.Context
                 }
             }
         }
-
         public override List<O> QueryByFields<V, O>(QueryParameter queryParams)
         {
             Type entityType = typeof(V);
@@ -315,8 +307,6 @@ namespace Frameset.Core.Context
                 }
             }
         }
-
-
         public override List<O> QueryByNamedParameter<O>(string sql, Dictionary<string, object> nameParamter)
         {
             using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
@@ -328,7 +318,6 @@ namespace Frameset.Core.Context
                 }
             }
         }
-
         public override List<V> QueryModelsByField<V>(string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null)
         {
             Type entityType = typeof(V);
@@ -371,7 +360,7 @@ namespace Frameset.Core.Context
                     {
                         CrudUtils.WrapSubEntity(this, typeof(V), list, tuple.Item2);
                     }
-                    PageDTO<V> ret = new PageDTO<V>(totalCount, query.PageSize, list);
+                    PageDTO<V> ret = new PageDTO<V>(totalCount, query.PageSize, query.CurrentPage, list);
                     return ret;
                 }
             }
@@ -390,10 +379,23 @@ namespace Frameset.Core.Context
                 }
             }
         }
+        public override PageDTO<V> QueryPageByCondition<V>(PageQuery? query, FilterCondition condition)
+        {
+            GetDao().GetSqlAndParameterByCondition<V>(condition, out StringBuilder builder,
+                out Dictionary<string, object> queryParameter);
+
+            return CrudUtils.QueryPage<V>(GetDao(), query, builder.ToString(), (command) => ParseParameter(command, queryParameter));
+        }
+        public override PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V>? linqQuery)
+        {
+            Trace.Assert(linqQuery != null);
+            TranslationResult result = linqQuery.Translate();
+            return CrudUtils.QueryPage<V>(GetDao(), query, result.CommandText, (command) => command.Parameters.AddRange(result.Parameters.ToArray()));
+        }
 
         public override void ManyToOne(Type subType, string fieldName, Type parentType)
         {
-            RegisterExists([subType, parentType]);
+            CrudUtils.RegisterExists(this, [subType, parentType]);
             if (_entityMap.TryGetValue(subType, out Tuple<EntityContent, List<FieldContent>>? tuple) && _fieldContentMap.TryGetValue(subType, out Dictionary<string, FieldContent>? dict))
             {
                 tuple.Item1.ParentEntitys.Add(parentType);
@@ -410,7 +412,7 @@ namespace Frameset.Core.Context
         }
         public override void OneToMany(Type parentType, Type subType, string fieldName, string relationColumn, CascadeType cascadeType = CascadeType.DETACH)
         {
-            RegisterExists([subType, parentType]);
+            CrudUtils.RegisterExists(this, [subType, parentType]);
             if (_entityMap.TryGetValue(subType, out Tuple<EntityContent, List<FieldContent>>? tuple) && _fieldContentMap.TryGetValue(subType, out Dictionary<string, FieldContent>? dict))
             {
                 tuple.Item1.ParentEntitys.Add(parentType);
@@ -434,19 +436,16 @@ namespace Frameset.Core.Context
                 }
             }
         }
-
         public override void SaveChanges()
         {
             IUnitofWork? unitofWork;
             if (!IsSubmitOnce())
             {
+                unitofWork = RegServiceContext.GetBean<IUnitofWork>();
                 if (!IsAutoCommit())
                 {
-                    if (unitOfWorkDict.TryGetValue(Thread.CurrentThread, out unitofWork))
-                    {
-                        unitofWork.Commit();
-                        return;
-                    }
+                    unitofWork?.Commit();
+                    return;
                 }
                 throw new NotSupportedException("SaveChanges must call with not AutoCommit");
             }
@@ -458,13 +457,12 @@ namespace Frameset.Core.Context
                 if (!entry.EffectEntrys.IsNullOrEmpty())
                 {
                     DbConnection connection = unitofWork.GetConnection();
-                    CheckOpen(connection);
                     using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
-                    command.Transaction = unitofWork.GetOrBeginTransaction();
+                    command.Transaction = unitofWork.BeginTransaction();
                     int takeAffect = 0;
                     foreach (EffectEntry entry1 in entry.EffectEntrys)
                     {
-                        takeAffect += TakeAction(command, entry1);
+                        takeAffect += CrudUtils.TakeAction(this, GetDao(), command, entry1);
                     }
                     unitofWork.Commit();
 
@@ -476,8 +474,8 @@ namespace Frameset.Core.Context
                 }
                 else
                 {
-                    unitofWork.Commit();
-                    //Log.Error("no operation contained! Save Change does no effect!");
+                    //unitofWork.Commit();
+                    Log.Error("no operation contained! Save Change does no effect!");
                 }
             }
             catch (Exception ex)
@@ -487,209 +485,23 @@ namespace Frameset.Core.Context
             }
             finally
             {
-                _requestChanges.TryRemove(Thread.CurrentThread, out _);
                 unitofWork.Dispose();
-                unitOfWorkDict.TryRemove(Thread.CurrentThread, out _);
             }
         }
 
         private UpdateEntry GetCurrentUpdateEntry()
         {
-            WaitForRefreshTimer().GetAwaiter().GetResult();
-            if (_requestChanges.TryGetValue(Thread.CurrentThread, out UpdateEntry? entry))
-            {
-                return entry;
-            }
-            entry = new UpdateEntry();
-            _requestChanges.TryAdd(Thread.CurrentThread, entry);
-            return entry;
+            IHttpContextAccessor accessor = RegServiceContext.GetBean<IHttpContextAccessor>();
+            return accessor.HttpContext.RequestServices.GetRequiredService<UpdateEntry>();
         }
-        private async Task WaitForRefreshTimer()
-        {
-            while (_refreshTag.Get())
-            {
-                Log.Information("refesh thread running,Waiting");
-                await Task.Delay(100);
-            }
-        }
-        private int TakeAction(DbCommand command, EffectEntry entry)
-        {
-            int effectRow = 0;
-            switch (entry.EffectType)
-            {
-                case EFFECTTYPE.Insert:
-                    InsertSegment segment = SqlUtils.GetInsertSegment(GetDao(), entry.Entity);
-                    effectRow = DoInsert(command, segment, entry.Entity);
-                    break;
-                case EFFECTTYPE.Update:
-                    UpdateSegment updateSegment = SqlUtils.GetUpdateSegment(GetDao(), entry.OriginEntity, entry.Entity);
-                    effectRow = DoUpdate(command, updateSegment, entry.Entity);
-                    break;
-                case EFFECTTYPE.Delete:
-                    effectRow = DoDelete(command, entry.Entity.GetType(), entry.PkList);
-                    break;
-                case EFFECTTYPE.DeleteLogic:
 
-                    break;
-
-            }
-            return effectRow;
-        }
-        private int DoInsert(DbCommand command, InsertSegment segment, BaseEntity superEntity)
+        void ParseParameter(DbCommand command, Dictionary<string, object> paramMap)
         {
-            int effectRow = 0;
-            if (Log.IsEnabled(LogEventLevel.Debug))
+            if (!paramMap.IsNullOrEmpty())
             {
-                Log.Debug("SaveChanges with Sql {InsertSql}", segment.InsertSql);
-            }
-            effectRow = IncrementExecute(effectRow, GetDao().SaveEntity(command, superEntity, segment));
-            //One to Many Insert
-            effectRow += DoSaveRelation(command, superEntity);
-            return effectRow;
-        }
-        private int DoUpdate(DbCommand command, UpdateSegment updateSegment, BaseEntity superEntity)
-        {
-            int effectRow = 0;
-            effectRow = IncrementExecute(effectRow, GetDao().UpdateEntity(command, updateSegment));
-            //OneToMany Update
-            //delete recursive Old and Insert New
-            effectRow += DoSaveRelation(command, superEntity);
-            return effectRow;
-        }
-        private int DoSaveRelation(DbCommand command, BaseEntity superEntity)
-        {
-            int effectRow = 0;
-            Type entityType = superEntity.GetType();
-            List<FieldContent> fields = EntityReflectUtils.GetFieldsContent(entityType);
-            IEnumerable<FieldContent> oneToManys = fields.Where(x => x.IsOneToMany && (x.Cascade == CascadeType.PERSIST || x.Cascade == CascadeType.MERGE || x.Cascade == CascadeType.ALL));
-            var fieldContents = oneToManys.ToList();
-            if (!fieldContents.IsNullOrEmpty())
-            {
-                FieldContent pkColumn = EntityReflectUtils.GetPrimaryKey(superEntity.GetType());
-                object? id = pkColumn.Getter(superEntity);
-                Trace.Assert(id != null);
-                foreach (FieldContent content in fieldContents.ToList())
+                foreach (var item in paramMap)
                 {
-                    List<dynamic>? list = content.Getter(superEntity) as List<dynamic>;
-                    string subColumn = content.RelationColumn;
-                    if (list != null && !list.IsNullOrEmpty())
-                    {
-                        Type subType = list.GetType().GetGenericArguments()[0];
-                        //remove origin
-                        Tuple<string, List<DbParameter>> tuple = SqlUtils.GetRemoveCondition(dao, subType, content.RelationColumn, Constants.SqlOperator.EQ, [id]);
-                        GetDao().Execute(command, tuple.Item1, tuple.Item2.ToArray());
-
-                        Dictionary<string, FieldContent> subFieldMap = EntityReflectUtils.GetFieldsMap(subType);
-                        if (!subFieldMap.TryGetValue(subColumn, out FieldContent? realtionContent))
-                        {
-                            throw new BaseSqlException("reference column " + subColumn + " not defined in entity " + subType.Name);
-                        }
-                        FieldContent subPkColumn = EntityReflectUtils.GetPrimaryKey(subType);
-                        foreach (object voObj in list)
-                        {
-                            var sid = subPkColumn.Getter(voObj);
-                            BaseEntity? subEntity = voObj as BaseEntity;
-                            Trace.Assert(subEntity != null);
-                            //数据存在
-                            if (sid != null)
-                            {
-                                if (content.Cascade.Equals(CascadeType.PERSIST) || content.Cascade.Equals(CascadeType.ALL))
-                                {
-                                    throw new BaseSqlException("id " + id + " already in subType " + subType.Name + ",PRESIST OR ALL INSERT FAILED!");
-                                }
-                                realtionContent.Setter(subEntity, id);
-                                BaseEntity origin = GetByIdSimple(subType, sid);
-                                UpdateSegment updateSegment1 = SqlUtils.GetUpdateSegment(GetDao(), origin, subEntity);
-                                if (updateSegment1.UpdateRequired)
-                                {
-                                    effectRow = IncrementExecute(effectRow,
-                                        GetDao().UpdateEntity(command, updateSegment1));
-                                }
-                            }
-                            else
-                            {
-                                //找到子表关联字段
-                                realtionContent.Setter(subEntity, id);
-                                InsertSegment segment1 = SqlUtils.GetInsertSegment(GetDao(), subEntity);
-                                effectRow = IncrementExecute(effectRow, GetDao().SaveEntity(command, subEntity, segment1));
-                            }
-
-                        }
-                    }
-                }
-            }
-            return effectRow;
-        }
-        private int DoDelete(DbCommand command, Type superEntityType, List<object> pkList)
-        {
-            int effectRow = 0;
-            StringBuilder removeBuilder = new(SqlUtils.GetRemovePkSql(superEntityType));
-            StringBuilder idsBuilder = new();
-            DbParameter[] parameters = new DbParameter[pkList.Count];
-            if (!pkList.IsNullOrEmpty())
-            {
-                for (int i = 0; i < pkList.Count; i++)
-                {
-                    string paramName = "@" + (i + 1).ToString();
-                    idsBuilder.Append(paramName).Append(',');
-                    parameters[i] = GetDao().GetDialect().WrapParameter(i + 1, pkList[i]);
-                }
-            }
-            string removeSql = removeBuilder.Append(idsBuilder.ToString()[..(idsBuilder.Length - 1)]).Append(')').ToString();
-
-            effectRow += GetDao().Execute(command, removeSql, parameters);
-
-            List<FieldContent> fields = EntityReflectUtils.GetFieldsContent(superEntityType);
-            IEnumerable<FieldContent> oneToManys = fields.Where(x => x.IsOneToMany && (x.Cascade == CascadeType.REMOVE || x.Cascade == CascadeType.ALL));
-            var fieldContents = oneToManys.ToList();
-            if (!fieldContents.IsNullOrEmpty())
-            {
-                foreach (FieldContent content in fieldContents)
-                {
-                    string subColumn = content.RelationColumn;
-                    Type subType = content.ParamType.GetGenericArguments()[0];
-                    Dictionary<string, FieldContent> subFieldMap = EntityReflectUtils.GetFieldsMap(subType);
-                    if (!subFieldMap.TryGetValue(subColumn, out FieldContent? relationContent))
-                    {
-                        throw new BaseSqlException("refrence column " + subColumn + " not defined in entity " + subType.Name);
-                    }
-                    Tuple<string, List<DbParameter>> tuple1 = SqlUtils.GetRemoveCondition(GetDao(), subType, relationContent.FieldName, Constants.SqlOperator.IN, [pkList]);
-                    effectRow += GetDao().Execute(command, tuple1.Item1, tuple1.Item2.ToArray());
-                }
-            }
-            return effectRow;
-        }
-
-        private void OnTimerEvent(object? source)
-        {
-            Trace.Assert(source != null);
-            if (!_refreshTag.Get())
-            {
-                _refreshTag.Set(true);
-                try
-                {
-                    List<Thread> deleteList = [];
-                    foreach (var entry in _requestChanges.Select(x => x.Key))
-                    {
-                        if (!entry.IsAlive)
-                        {
-                            deleteList.Add(entry);
-                        }
-                    }
-                    if (!deleteList.IsNullOrEmpty())
-                    {
-                        deleteList.ForEach(x =>
-                        {
-                            while (!_requestChanges.TryRemove(x, out _) && unitOfWorkDict.TryRemove(x, out _))
-                            {
-                                Thread.Sleep(2);
-                            }
-                        });
-                    }
-                }
-                finally
-                {
-                    _refreshTag.Set(false);
+                    command.Parameters.Add(GetDao().GetDialect().WrapParameter(item.Key, item.Value));
                 }
             }
         }
@@ -700,8 +512,8 @@ namespace Frameset.Core.Context
                 base.Dispose(isDisposed);
                 _entityMap.Clear();
                 _entityPkMap.Clear();
-                _requestChanges.Clear();
-                _timer?.Dispose();
+                //_requestChanges.Clear();
+                //_timer?.Dispose();
                 _fieldContentMap.Clear();
                 _temporaryDsName?.Dispose();
                 _autoCommitStatus?.Dispose();

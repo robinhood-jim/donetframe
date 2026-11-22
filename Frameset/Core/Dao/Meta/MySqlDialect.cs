@@ -207,7 +207,7 @@ namespace Frameset.Core.Dao.Meta
         }
         public override long QueryIdentityByTable(IAdoDao dao, DbConnection connection, string schema, string tableName)
         {
-            StringBuilder builder = new StringBuilder("SELECT auto_increment FROM information_schema.TABLES WHERE TABLE_SCHEMA ='").Append(schema).Append("' and TABLE_NAME='").Append(tableName).Append("'");
+            StringBuilder builder = new StringBuilder("SELECT auto_increment FROM information_schema.TABLES WHERE TABLE_SCHEMA ='").Append(schema).Append("' and TABLE_NAME='").Append(tableName).Append('\'');
             using (MySqlCommand command = new MySqlCommand(builder.ToString(), (MySqlConnection)connection))
             {
                 return Convert.ToInt64(command.ExecuteScalar());
@@ -275,7 +275,7 @@ namespace Frameset.Core.Dao.Meta
                 default:
                     string? strVal = value.ToString();
                     Trace.Assert(!string.IsNullOrWhiteSpace(strVal));
-                    if (strVal.Contains("%"))
+                    if (strVal.Contains('%'))
                     {
                         dbType = MySqlDbType.VarChar;
                     }

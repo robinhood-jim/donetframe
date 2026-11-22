@@ -18,6 +18,7 @@ namespace Frameset.Web.Model.User
         {
             get; set;
         }
+        [MappingField("t_tenant_id")]
         public long TtenantId
         {
             get; set;

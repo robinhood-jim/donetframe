@@ -1,5 +1,6 @@
 ﻿using Frameset.Core.Annotation;
 using Frameset.Core.Common;
+using Frameset.Core.Linq;
 using Frameset.Core.Model;
 using Frameset.Core.Query;
 using Frameset.Core.Query.Dto;
@@ -22,7 +23,7 @@ namespace Frameset.Web.Controller
         }
         public AbstractController()
         {
-            //_service = RegServiceContext.GetBean<R>();
+
         }
         public JsonResult SaveEntity(object input)
         {
@@ -34,7 +35,8 @@ namespace Frameset.Web.Controller
             }
             else
             {
-                saveOk = _service.SaveEntity(GetValueFrom(input));
+                V wrapObj = GetValueFrom(input);
+                saveOk = _service.SaveEntity(wrapObj);
             }
             return OutputMsg(saveOk);
         }
@@ -57,6 +59,15 @@ namespace Frameset.Web.Controller
         {
             Trace.Assert(_service != null);
             return _service.QueryPage<T>(query);
+        }
+        public PageDTO<T> QueryModelPage<T>(PageQuery query)
+        {
+            Trace.Assert(_service != null);
+            return _service.QueryPage<T>(query);
+        }
+        public PageDTO<T> QueryPageLinq<T>(PageQuery query, CustomQueryable<T>? linqQuery) where T : notnull
+        {
+            return _service.QueryPageLinq(query, linqQuery);
         }
         public JsonResult GetEntity(P id)
         {
@@ -98,7 +109,7 @@ namespace Frameset.Web.Controller
                     string key = StringUtils.Capitalize(entry.Key);
                     if (paramMap.TryGetValue(key, out MethodParam? param))
                     {
-                        param.Setter(retObj,  ConvertUtil.ParseByType(param.ParamType, entry.Value));
+                        param.Setter(retObj, ConvertUtil.ParseByType(param.ParamType, entry.Value));
                     }
                 }
             }
@@ -110,8 +121,8 @@ namespace Frameset.Web.Controller
                     if (entry.Value != null && paramMap.TryGetValue(entry.Key, out MethodParam? param))
                     {
                         object? obj = entry.Value.Getter(input);
-                        if(obj!=null)
-                            param.Setter(retObj, ConvertUtil.ParseByType(param.ParamType,obj));
+                        if (obj != null)
+                            param.Setter(retObj, ConvertUtil.ParseByType(param.ParamType, obj));
                     }
                 }
             }

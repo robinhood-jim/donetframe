@@ -26,10 +26,10 @@ namespace Frameset.Core.Dao.Utils
         public static string GenerateDDM(IAdoDao dao, EntityContent content, List<FieldContent> fields)
         {
             StringBuilder builder = new();
-            builder.Append("CREATE TABLE ").Append(content.GetTableName()).Append("(");
+            builder.Append("CREATE TABLE ").Append(content.GetTableName()).Append('(');
             foreach (FieldContent fieldContent in fields)
             {
-                builder.Append("\t").Append(dao.GetDialect().GenerateFieldDefine(fieldContent)).Append(",\n");
+                builder.Append('\t').Append(dao.GetDialect().GenerateFieldDefine(fieldContent)).Append(",\n");
             }
             builder.Remove(builder.Length - 2, 2);
             builder.Append(')');

@@ -34,11 +34,11 @@ namespace Frameset.Core.Dao
         }
         public bool HasGetter(string columnName)
         {
-            return fieldDict.TryGetValue(columnName, out FieldContent? fieldContent) && fieldContent.Getter!=null;
+            return fieldDict.TryGetValue(columnName, out FieldContent? fieldContent) && fieldContent.Getter != null;
         }
         public bool HasSetter(string columnName)
         {
-            return fieldDict.TryGetValue(columnName, out FieldContent? fieldContent) && fieldContent.Setter!=null;
+            return fieldDict.TryGetValue(columnName, out FieldContent? fieldContent) && fieldContent.Setter != null;
         }
         public bool HasProperty(string columnName, out PropertyInfo? propertyInfo)
         {

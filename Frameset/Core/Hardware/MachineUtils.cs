@@ -169,12 +169,12 @@ namespace Frameset.Core.Hardware
                 builder.Append("MID_" + machineId);
             }
             String systemSerial = GetCPUSerial();
-            if (!string.IsNullOrWhiteSpace(machineId))
+            if (!string.IsNullOrWhiteSpace(systemSerial))
             {
                 builder.Append("_CPU_" + systemSerial);
             }
             String hardDsSerial = GetStorageSerial();
-            if (!string.IsNullOrWhiteSpace(machineId))
+            if (!string.IsNullOrWhiteSpace(hardDsSerial))
             {
                 builder.Append("_DISK_" + hardDsSerial);
             }
@@ -193,6 +193,7 @@ namespace Frameset.Core.Hardware
         {
             var allInterfaces = NetworkInterface.GetAllNetworkInterfaces();
             var candidates = new List<(IPAddress Ip, int Score)>();
+            IEnumerable<UnicastIPAddressInformation> ipv4Addrs = [];
             foreach (var ni in allInterfaces)
             {
                 if (ni.OperationalStatus != OperationalStatus.Up) continue;
@@ -216,7 +217,7 @@ namespace Frameset.Core.Hardware
                     continue;
 
                 var ipProps = ni.GetIPProperties();
-                var ipv4Addrs = ipProps.UnicastAddresses
+                ipv4Addrs = ipProps.UnicastAddresses
                     .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork);
 
                 foreach (var addr in ipv4Addrs)
@@ -247,7 +248,7 @@ namespace Frameset.Core.Hardware
             }
 
             if (candidates.Count == 0)
-                return "192.168.1.100";
+                return ipv4Addrs.First().Address.ToString();
 
             return candidates.OrderByDescending(c => c.Score).First().Ip.ToString();
         }

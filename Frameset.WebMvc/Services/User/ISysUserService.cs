@@ -10,5 +10,7 @@ namespace Frameset.WebMvc.Services.User
         bool SaveUserInfo(SysUserDto dto, string password);
         bool UpdateUserInfo(SysUserDto dto);
         void Search(UserQuery query, out List<SysUser> user, out List<SysRole> roles, out Dictionary<long, RoleDto> roleDict);
+        bool CreateEmployeeAndUser(UserApply apply);
+        bool CreateEmployerAndUser(UserApply apply);
     }
 }

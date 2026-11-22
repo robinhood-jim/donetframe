@@ -36,7 +36,7 @@ namespace Frameset.Office.Excel
             {
                 throw new ConfigMissingException("Please call BeginWrite first");
             }
-            if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index).GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
+            if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
             {
                 if (Log.IsEnabled(LogEventLevel.Debug))
                 {
@@ -56,7 +56,7 @@ namespace Frameset.Office.Excel
             {
                 throw new ConfigMissingException("Please call BeginWrite first");
             }
-            if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index).GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
+            if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
             {
                 if (Log.IsEnabled(LogEventLevel.Debug))
                 {

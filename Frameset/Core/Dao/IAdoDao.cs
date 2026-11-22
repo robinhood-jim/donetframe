@@ -1,6 +1,7 @@
 ﻿using Frameset.Core.Dao.Meta;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.FileSystem;
+using Frameset.Core.Linq;
 using Frameset.Core.Mapper.Segment;
 using Frameset.Core.Model;
 using Frameset.Core.Query;
@@ -9,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
-using System.Linq;
 using System.Text;
 using System.Threading;
 
@@ -59,13 +59,13 @@ namespace Frameset.Core.Dao
         /// <param name="querySql"></param>
         /// <returns></returns>
         /// <param name="parameters"></param>
-        object QueryBySql(DbCommand dbCommand, Type targetType, string querySql, List<DbParameter>? parameters);
+        object QueryBySql(DbCommand dbCommand, Type targetType, string querySql, List<DbParameter>? parameters = null);
         /// <summary>
         /// LINQ Queryable query
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <returns></returns>
-        IQueryable<T> Query<T>() where T : BaseEntity;
+        CustomQueryable<T> Query<T>() where T : BaseEntity;
         /// <summary>
         /// Execute pageQuery
         /// </summary>
@@ -153,6 +153,7 @@ namespace Frameset.Core.Dao
         /// <param name="batchSize"></param>
         /// <returns></returns>
         int BatchInsert<T>(DbConnection connection, List<T> list, int batchSize = 1000);
-
+        DbConnection GetConnection();
+        DbCommand CreateCommand(DbConnection connection, string sql);
     }
 }

@@ -104,11 +104,11 @@ namespace Frameset.Office.Excel.Util
                     {
                         if (cells[i] != null && cells[i].GetValue() != null)
                         {
-                            param.Setter(Current, ConvertUtil.ParseByType(param.ParamType, cells[i].GetValue()));
+                            param.Setter(Current!, ConvertUtil.ParseByType(param.ParamType, cells[i].GetValue()!));
                         }
                         else
                         {
-                            param.Setter(Current, null);
+                            param.Setter(Current!, null);
                         }
                     }
                 }

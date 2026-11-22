@@ -11,7 +11,7 @@ namespace Frameset.Core.Ioc
 {
     public static class CustomIocExtensions
     {
-        private static readonly HashSet<Type> IgnoredInterfaces =[typeof(IDisposable), typeof(IAsyncDisposable) ];
+        private static readonly HashSet<Type> IgnoredInterfaces = [typeof(IDisposable), typeof(IAsyncDisposable)];
         public static IServiceCollection AddCustomIoc(this IServiceCollection services)
         {
             var assemblyNames = ClassUtils.GetRunningAssemblies();

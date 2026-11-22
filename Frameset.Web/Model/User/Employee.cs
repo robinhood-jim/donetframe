@@ -30,7 +30,6 @@ namespace Frameset.Web.Model.User
         {
             get; set;
         }
-
         public string District
         {
             get; set;

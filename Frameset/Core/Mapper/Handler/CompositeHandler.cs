@@ -14,7 +14,7 @@ namespace Frameset.Core.Mapper.Handler
         {
             string type = element.Name;
             string id = element.GetAttribute("id");
-            IList<AbstractSegment> segments = new List<AbstractSegment>();
+            List<AbstractSegment> segments = new List<AbstractSegment>();
             if (element.HasChildNodes)
             {
                 foreach (XmlNode cele in element.ChildNodes)

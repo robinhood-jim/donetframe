@@ -53,7 +53,7 @@ namespace Frameset.Core.Context
             };
             return ExecuteExpression(expression);
         }
-        public int DeleteLogic<T>(Expression<Func<T, bool>> condititions, string logicColumn = "Status") where T : BaseEntity
+        public override int DeleteLogic<T>(Expression<Func<T, bool>> condititions, string logicColumn = "Status")
         {
             var entityType = typeof(T);
 
@@ -122,7 +122,14 @@ namespace Frameset.Core.Context
                 executeSql.Append(fieldStr);
             }
             LogUtils.Debug($"Execute {expression.Operation} Sql {executeSql}");
-            return Execute(executeSql.ToString(), translate.Parameters.ToArray());
+            if (!string.Equals(Constants.COUNT, expression.Operation, StringComparison.OrdinalIgnoreCase))
+            {
+                return Execute(executeSql.ToString(), translate.Parameters.ToArray());
+            }
+            else
+            {
+                return QueryByInt(executeSql.ToString(), translate.Parameters);
+            }
         }
 
     }

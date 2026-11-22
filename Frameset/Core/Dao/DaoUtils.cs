@@ -207,7 +207,7 @@ namespace Frameset.Core.Dao
         {
             var table = reader.GetSchemaTable();
             Trace.Assert(table != null);
-            return table.Rows.Cast<DataRow>().Select(row => Convert.ToString(row["ColumnName"])).ToList();
+            return table.Rows.Cast<DataRow>().Select(row => Convert.ToString(row["ColumnName"])!).ToList();
         }
         public static bool HasColumn(List<string> columns, string columnName, out string? dbColName)
         {
@@ -218,5 +218,207 @@ namespace Frameset.Core.Dao
         {
             return dict.Keys.ToList();
         }
+        internal static T? ExecuteScalarWithType<T>(DbCommand command, List<DbParameter>? parameters = null)
+        {
+            try
+            {
+                if (parameters != null && !parameters.IsNullOrEmpty())
+                {
+                    command.Parameters.Clear();
+                    command.Parameters.AddRange(parameters.ToArray());
+                }
+                object? ret = command.ExecuteScalar();
+                return ret == null ? default(T) : (T)Convert.ChangeType(ret, typeof(T));
+            }
+            catch (Exception ex)
+            {
+                throw new BaseSqlException(ex.Message, ex);
+            }
+        }
+        internal static void WrapResult<V>(DbDataReader reader, List<V> retList, Dictionary<string, FieldContent> map, Type modelType)
+        {
+            while (reader.Read())
+            {
+                dynamic? entity = Activator.CreateInstance(modelType);
+                for (int col = 0; col < reader.FieldCount; col++)
+                {
+                    string propName = reader.GetName(col);
+                    object value = reader[col];
+                    FieldContent content = map[propName];
+                    DaoUtils.WrapEntity(map, content, propName, entity, value);
+                }
+                retList.Add(entity);
+            }
+        }
+        internal static string AppendSql(Type entityType, QueryParameter queryParams, out Dictionary<string, object> preparedMap)
+        {
+            StringBuilder builder = new();
+            string? selectPart = null;
+            StringBuilder newColumnsBuilder = new();
+            StringBuilder havingBuiler = new();
+            StringBuilder groupByBuilder = new();
+            Dictionary<string, FieldContent> fieldMap = EntityReflectUtils.GetFieldsMap(entityType);
+            Dictionary<string, string> propFieldMap = [];
+            EntityContent entityContent = EntityReflectUtils.GetEntityInfo(entityType);
+            Dictionary<string, int> duplicatedMap = [];
+            StringBuilder whereBuilder = new();
+            preparedMap = [];
+            if (!queryParams.SelectColumns.IsNullOrEmpty())
+            {
+                StringBuilder originBuilder = new(Constants.SQL_SELECT);
+                foreach (var columnName in queryParams.SelectColumns.Split(','))
+                {
+                    fieldMap.TryGetValue(columnName, out FieldContent? oContent);
+                    Trace.Assert(oContent != null, "property " + columnName + " not defined in Model " + entityType.Name);
+                    originBuilder.Append(oContent.FieldName).Append(Constants.SQL_AS).Append(oContent.PropertyName).Append(',');
+                }
+                originBuilder.Remove(originBuilder.Length - 1, 1);
+                selectPart = originBuilder.ToString();
+            }
+            if (!queryParams.NewColumns.IsNullOrEmpty())
+            {
+                foreach (var newEntry in queryParams.NewColumns)
+                {
+                    string asColumnName = newEntry.Key;
+                    string? entryValue = newEntry.Value.ToString();
+                    Trace.Assert(!string.IsNullOrWhiteSpace(entryValue), "");
+                    List<string>? columns = JsonSerializer.Deserialize<List<string>>(entryValue);
+                    Trace.Assert(columns != null);
+                    StringBuilder arithBuilder = new();
+                    bool containFunc = false;
+                    foreach (var selPart in columns)
+                    {
+                        if (Constants.SQLFUNCTIONS.Contains(selPart.ToUpper()))
+                        {
+                            containFunc = true;
+                            arithBuilder.Append(selPart).Append('(');
+                        }
+                        else
+                        {
+                            fieldMap.TryGetValue(selPart, out FieldContent? fieldContent);
+                            arithBuilder.Append(fieldContent != null ? fieldContent.FieldName : selPart);
+                        }
+                    }
+                    if (containFunc)
+                    {
+                        arithBuilder.Append(')');
+                    }
+                    newColumnsBuilder.Append(arithBuilder).Append(Constants.SQL_AS).Append(asColumnName);
+                    propFieldMap.TryAdd(asColumnName, arithBuilder.ToString());
+                }
+            }
+            if (!queryParams.GroupBy.IsNullOrEmpty())
+            {
+                foreach (var columnName in queryParams.GroupBy.Split(','))
+                {
+                    fieldMap.TryGetValue(columnName, out FieldContent? oContent);
+                    Trace.Assert(oContent != null, "property " + columnName + " not defined in Model " + entityType.Name);
+                    groupByBuilder.Append(oContent.FieldName).Append(',');
+                }
+            }
+            if (!queryParams.Having.IsNullOrEmpty())
+            {
+                foreach (var havingEntry in queryParams.Having)
+                {
+                    string columnName = havingEntry.Key;
+                    propFieldMap.TryGetValue(columnName, out string? funcStr);
+                    Trace.Assert(!funcStr.IsNullOrEmpty(), "having column alias not defined!");
+                    if (havingEntry.Value is JsonElement)
+                    {
+                        string? havingEntryValue = havingEntry.Value.ToString();
+                        Trace.Assert(!string.IsNullOrWhiteSpace(havingEntryValue));
+                        Dictionary<string, object>? dict1 = JsonSerializer.Deserialize<Dictionary<string, object>>(havingEntryValue);
+                        Trace.Assert(dict1 != null);
+                        if (dict1.TryGetValue("operator", out object? operObj))
+                        {
+                            string? operStr = operObj.ToString();
+                            Trace.Assert(!string.IsNullOrWhiteSpace(operStr));
+                            Constants.SqlOperator compareOper = Constants.Parse(operStr);
+                            double cmpValue = Convert.ToDouble(dict1["values"].ToString());
+
+                            havingBuiler.Append(funcStr).Append(Constants.OperatorValue(compareOper)).Append('@').Append(columnName).Append(Constants.SQL_AND);
+                            preparedMap.TryAdd(columnName, cmpValue);
+                        }
+                    }
+                    else
+                    {
+                        havingBuiler.Append(funcStr).Append('=').Append('@').Append(columnName).Append(Constants.SQL_AND);
+                        preparedMap.TryAdd(columnName, Convert.ToDouble(havingEntry.Value.ToString()));
+                    }
+                }
+            }
+            string orderByStr = queryParams.OrderBy;
+
+            foreach (var entry in queryParams.Parameters)
+            {
+                DaoUtils.AppendCondition(entry.Key, entry.Value, fieldMap, whereBuilder, duplicatedMap, preparedMap);
+                if (whereBuilder.Length > 0)
+                {
+                    whereBuilder.Append(Constants.SQL_AND);
+                }
+            }
+            if (selectPart.IsNullOrEmpty())
+            {
+                builder.Append(SqlUtils.GetSelectSql(entityType)).Append(Constants.SQL_WHERE);
+            }
+            else
+            {
+                builder.Append(selectPart);
+                if (newColumnsBuilder.Length > 0)
+                {
+                    builder.Append(',').Append(newColumnsBuilder);
+                }
+                builder.Append(" FROM ").Append(entityContent.GetTableName()).Append(Constants.SQL_WHERE);
+            }
+            whereBuilder.Remove(whereBuilder.Length - Constants.SQL_AND.Length, Constants.SQL_AND.Length);
+            builder.Append(whereBuilder);
+            if (groupByBuilder.Length > 0)
+            {
+                groupByBuilder.Remove(groupByBuilder.Length - 1, 1);
+                builder.Append(Constants.SQL_GROUPBY).Append(groupByBuilder);
+            }
+            if (havingBuiler.Length > 0)
+            {
+                havingBuiler.Remove(havingBuiler.Length - Constants.SQL_AND.Length, Constants.SQL_AND.Length);
+                builder.Append(Constants.SQL_HAVING).Append(havingBuiler);
+            }
+            if (!orderByStr.IsNullOrEmpty())
+            {
+                builder.Append(Constants.SQL_ORDERBY).Append(orderByStr);
+            }
+            LogUtils.Debug($"query Sql={builder}");
+            string querySql = builder.ToString();
+            builder.Clear();
+            newColumnsBuilder.Clear();
+            havingBuiler.Clear();
+            groupByBuilder.Clear();
+            whereBuilder.Clear();
+            duplicatedMap.Clear();
+            propFieldMap.Clear();
+            return querySql;
+        }
+        internal static object? WrapWithMethodDict(Type targetType, DbDataReader reader, Dictionary<string, MethodParam> methodDict, List<string> columns, Func<string>? columnNameFunc = null)
+        {
+            object? instance = Activator.CreateInstance(targetType);
+            Trace.Assert(instance != null);
+            foreach (var prop in methodDict)
+            {
+                string columnName = prop.Key;
+                if (columnNameFunc != null)
+                {
+                    columnName = columnNameFunc.Invoke();
+                }
+
+                if (!HasColumn(columns, columnName, out string? dbColName) ||
+                    string.IsNullOrWhiteSpace(dbColName)) continue;
+                var val = reader[dbColName];
+                if (val != DBNull.Value)
+                {
+                    prop.Value.Setter(instance, ConvertUtil.ParseByType(prop.Value.PropertyInfo.PropertyType, val));
+                }
+            }
+            return instance;
+        }
+
     }
 }

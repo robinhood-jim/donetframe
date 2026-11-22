@@ -1,4 +1,5 @@
-﻿using Frameset.Core.Dao;
+﻿using Frameset.Core.Common;
+using Frameset.Core.Dao;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
 using Frameset.Core.Model;
@@ -35,6 +36,7 @@ namespace Frameset.Core.Linq
         private readonly IAdoDao _dao;
         protected int ParamCount = 0;
         private bool _isNegated = false;
+        private bool _ignoreAlias = false;
         protected long SkipRows
         {
             get; private set;
@@ -71,14 +73,14 @@ namespace Frameset.Core.Linq
             _tablesClause = string.Empty; _whereClause.Clear(); _groupByClause.Clear(); _havingClause.Clear();
             _selectFields.Clear(); TypeToAliasMap.Clear(); _currentFieldBuilder.Clear();
             AliasCount = 0; _activeContext = "WHERE";
+            _ignoreAlias = true;
             Type entityType = typeof(T);
             EntityContent content = EntityReflectUtils.GetEntityInfo(entityType);
-            AliasCount++;
-            string alias = GetLatestAlias();
-            _tablesClause = $"{content.TableName}";
+            //AliasCount++;
             Visit(expression);
             var sql = new StringBuilder();
-            tablesStr = string.Join(", ", _tablesClause);
+            string alias = GetLatestAlias();
+            tablesStr = $"{content.TableName}";
             if (_selectFields.Count > 0)
             {
                 string selectStr = string.Join(", ", _selectFields);
@@ -142,7 +144,7 @@ namespace Frameset.Core.Linq
                             {
                                 _whereClause.Append($"{alias}.{content.FieldName}=");
                                 Visit(((MemberAssignment)binding).Expression);
-                                _whereClause.Append(",");
+                                _whereClause.Append(Constants.CHAR_POINTSEP);
 
                             }
                         }
@@ -443,11 +445,17 @@ namespace Frameset.Core.Linq
                     Dictionary<string, FieldContent> fields = EntityReflectUtils.GetFieldsMap(memberType);
                     if (fields.TryGetValue(node.Member.Name, out FieldContent? content))
                     {
-                        AppendToActiveClause($"{alias}.{content.FieldName}");
+                        if (_ignoreAlias)
+                        {
+                            AppendToActiveClause($"{content.FieldName}");
+                        }
+                        else
+                            AppendToActiveClause($"{alias}.{content.FieldName}");
                     }
                     else
                     {
-                        AppendToActiveClause($"{alias}");
+                        if(!_ignoreAlias)
+                            AppendToActiveClause($"{alias}");
                     }
                 }
             }
@@ -461,7 +469,12 @@ namespace Frameset.Core.Linq
                     Dictionary<string, FieldContent> fieldMap = EntityReflectUtils.GetFieldsMap(node.Expression.Type);
                     if (fieldMap.TryGetValue(fieldName, out FieldContent? content))
                     {
-                        AppendToActiveClause($".{content.FieldName}");
+                        if (_ignoreAlias)
+                        {
+                            AppendToActiveClause($"{content.FieldName}");
+                        }
+                        else
+                            AppendToActiveClause($".{content.FieldName}");
                     }
                 }
                 else
@@ -493,7 +506,12 @@ namespace Frameset.Core.Linq
                     Dictionary<string, FieldContent> fieldMap = EntityReflectUtils.GetFieldsMap(node.Expression.Type);
                     if (fieldMap.TryGetValue(cleanMember, out FieldContent? content))
                     {
-                        AppendToActiveClause($".{content.FieldName}");
+                        if (_ignoreAlias)
+                        {
+                            AppendToActiveClause($"{content.FieldName}");
+                        }
+                        else
+                            AppendToActiveClause($".{content.FieldName}");
                     }
                 }
                 else

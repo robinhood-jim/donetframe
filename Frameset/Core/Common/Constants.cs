@@ -389,6 +389,13 @@ namespace Frameset.Core.Common
         public static readonly string CONFIG_TYPE_JSON = "json";
         public static readonly string DISCOVERY_TYPE_CONSUL = "consul";
         public static readonly string DISCOVERY_TYPE_NACOS = "nacos";
+        public static readonly char CHAR_POINTSEP = ',';
+        public static readonly char CHAR_POINT = '.';
+        public static readonly char CHAR_LEFTCLAUSE = '(';
+        public static readonly char CHAR_RIHGTCLAUSE = ')';
+        public static readonly char CHAR_EQ = '=';
+        public static readonly char CHAR_AT = '@';
+        public static readonly char CHAR_PERCENT = '%';
 
         public static readonly List<string> IGNOREPARAMS = [WHERECAUSE, HAVING, GROUPBY, ORDERBY, SELECTCOLUMS, NEWCOLUMN];
         public static readonly List<string> SQLFUNCTIONS = [SUM, AVG, MAX, MIN, CASE, CONCAT, "UPPER", "LOWER", "LEN", "ROUND", "SUBSTR", "NOW", "SYSDATE", "FORMAT", "EXP", "TRIM", "LTRIM", "RTIME", "DATE", "MONTH", "DAY", "TO_DATE", "COALESCE", "CAST"];

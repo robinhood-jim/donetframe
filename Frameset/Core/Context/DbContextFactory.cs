@@ -9,6 +9,7 @@ namespace Frameset.Core.Context
         public static readonly string CONTEXTDEFAULTNAME = "core";
         public static readonly Dictionary<string, IDbContext> contextMap = [];
         private static bool disposed = false;
+
         public static void Register(IDbContext context)
         {
             Trace.Assert(!string.IsNullOrWhiteSpace(context.GetContextName()), "Context Name must Exists!");

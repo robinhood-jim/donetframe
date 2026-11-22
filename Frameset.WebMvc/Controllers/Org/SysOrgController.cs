@@ -1,4 +1,4 @@
-﻿using Frameset.Core.Context;
+﻿using Frameset.Core.Annotation;
 using Frameset.Web.Common;
 using Frameset.Web.Controller;
 using Frameset.Web.Model.Org;
@@ -11,8 +11,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace Frameset.WebMvc.Controllers.Org
 {
     [Route("system/org/")]
+    [ApiController]
     public class SysOrgController : AbstractController<ISysOrgService, SysOrg, long>
     {
+        [AutoInject]
+        private CustomDateTimeConverter convert = null!;
+
         public SysOrgController() : base()
         {
 
@@ -35,7 +39,6 @@ namespace Frameset.WebMvc.Controllers.Org
         [HttpGet("listUser")]
         public IActionResult QueryOrgUser([FromQuery] SysOrgUserDto userDto)
         {
-            CustomDateTimeConverter convert = RegServiceContext.GetBean<CustomDateTimeConverter>();
             convert.SetDateTimeFormat("yyyy-MM-dd");
             var queryRs = _service.QueryOrgUsers(userDto);
             return OutputMsg(queryRs);

@@ -313,7 +313,7 @@ namespace Frameset.Core.Configuration
             string? userPath = Directory.GetParent(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))?.FullName;
             string keyPath = userPath + Path.DirectorySeparatorChar + Environment.UserName + Path.DirectorySeparatorChar + ".robin" + Path.DirectorySeparatorChar + "publickey.pem";
             StringBuilder builder = new StringBuilder();
-            builder.Append("-----BEGIN PUBLIC KEY-----").Append("\n");
+            builder.Append("-----BEGIN PUBLIC KEY-----").Append('\n');
             builder.Append(content);
             builder.Append("-----END PUBLIC KEY-----");
             using FileStream stream = File.OpenWrite(keyPath);

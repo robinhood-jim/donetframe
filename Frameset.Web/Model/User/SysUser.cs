@@ -38,7 +38,7 @@ namespace Frameset.Web.Model.User
         {
             get; set;
         } = string.Empty;
-        public long? EmployeeId
+        public long EmployeeId
         {
             get; set;
         }

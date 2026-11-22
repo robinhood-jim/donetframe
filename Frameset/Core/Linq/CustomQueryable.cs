@@ -1,4 +1,5 @@
 ﻿using Frameset.Core.Dao;
+using Frameset.Core.Exceptions;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -29,6 +30,15 @@ namespace Frameset.Core.Linq
         public IEnumerator<T> GetEnumerator()
         {
             return Provider.Execute<IEnumerable<T>>(Expression).GetEnumerator();
+        }
+        public TranslationResult Translate()
+        {
+            if (typeof(CustomQueryProvider).IsInstanceOfType(Provider))
+            {
+                CustomQueryProvider? provider = Provider as CustomQueryProvider;
+                return provider!.Transalte(Expression);
+            }
+            throw new ConfigIncorrectException("config Provider not CustomQueryProvider,so can not using this Method");
         }
 
         IEnumerator IEnumerable.GetEnumerator()

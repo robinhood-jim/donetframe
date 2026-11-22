@@ -503,7 +503,7 @@ namespace Frameset.Office.Excel
         {
             if (opcPackage.RelationShipMap.TryGetValue(sheet.Id, out RelationShip? relationShip))
             {
-                return opcPackage.GetEntryContent(relationShip.Target);
+                return opcPackage.GetEntryContent(relationShip.Target!);
             }
             else
             {
@@ -581,7 +581,7 @@ namespace Frameset.Office.Excel
             }
             throw new ConfigMissingException("sheet not found");
         }
-        public WorkSheet GetSheet(int id)
+        public WorkSheet? GetSheet(int id)
         {
             return id < 0 || id > sheets.Count ? null : sheets[id];
         }
@@ -598,7 +598,7 @@ namespace Frameset.Office.Excel
             }
             while (reader.Read())
             {
-                if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index).GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
+                if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
                 {
                     if (Log.IsEnabled(LogEventLevel.Debug))
                     {

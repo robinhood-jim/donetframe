@@ -55,7 +55,7 @@ namespace Frameset.Core.Dao.Utils
         {
             get; internal set;
         } = null!;
-        
+
         public Type ParamType
         {
             get; internal set;
@@ -150,7 +150,10 @@ namespace Frameset.Core.Dao.Utils
         {
             get; internal set;
         } = null!;
-        
+        public bool IsStringType()
+        {
+            return Constants.MetaType.STRING == DataType;
+        }
 
     }
     public class FieldBuilder
@@ -169,7 +172,7 @@ namespace Frameset.Core.Dao.Utils
         {
             content.PropertyInfo = info;
             Type baseType = info.PropertyType;
-            if (baseType.IsGenericType && baseType.GetGenericTypeDefinition()==typeof(Nullable<>))
+            if (baseType.IsGenericType && baseType.GetGenericTypeDefinition() == typeof(Nullable<>))
             {
                 content.ParamType = baseType.GetGenericArguments()[0];
             }
@@ -198,7 +201,7 @@ namespace Frameset.Core.Dao.Utils
         {
             content.FieldInformation = fieldInfo;
             Type baseType = fieldInfo.FieldType;
-            if (baseType.IsGenericType && baseType.GetGenericTypeDefinition()==typeof(Nullable<>))
+            if (baseType.IsGenericType && baseType.GetGenericTypeDefinition() == typeof(Nullable<>))
             {
                 content.ParamType = baseType.GetGenericArguments()[0];
             }
@@ -208,7 +211,7 @@ namespace Frameset.Core.Dao.Utils
             }
             return this;
         }
-        
+
         public FieldBuilder Precise(int precise)
         {
             content.Precise = precise;
@@ -288,7 +291,7 @@ namespace Frameset.Core.Dao.Utils
             }
             return this;
         }
-        public FieldBuilder Getter(Func<object,object?> func)
+        public FieldBuilder Getter(Func<object, object?> func)
         {
             content.Getter = func;
             return this;

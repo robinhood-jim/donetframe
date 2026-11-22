@@ -23,8 +23,11 @@ namespace Frameset.Web.Model.User
         {
             get; set;
         } = string.Empty;
-
-        public string PhoneNum
+        public string CreditIdentifier
+        {
+            get; set;
+        } = string.Empty;
+        public string ContactPhone
         {
             get; set;
         } = string.Empty;

@@ -29,7 +29,7 @@ namespace Frameset.Core.Linq
             Type queryableType = isOrdered
                 ? typeof(CustomOrderedQueryable<>).MakeGenericType(elementType)
                 : typeof(CustomQueryable<>).MakeGenericType(elementType);
-            return Activator.CreateInstance(queryableType, this, dao, expression) as IQueryable;
+            return (Activator.CreateInstance(queryableType, this, dao, expression) as IQueryable)!;
         }
         public IQueryable<TElement> CreateQuery<TElement>(Expression expression)
         {
@@ -39,7 +39,11 @@ namespace Frameset.Core.Linq
             }
             return new CustomQueryable<TElement>(this, dao, expression);
         }
-
+        public TranslationResult Transalte(Expression expression)
+        {
+            var translator = new SqlExpressionVisitor(dao);
+            return translator.Translate(expression);
+        }
 
         public TResult Execute<TResult>(Expression expression)
         {

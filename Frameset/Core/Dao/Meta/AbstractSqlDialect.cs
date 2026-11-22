@@ -302,7 +302,12 @@ namespace Frameset.Core.Dao.Meta
         }
         internal Tuple<long, long> GetStartEndRecord(PageQuery pageQuery)
         {
-            long nBegin = (pageQuery.CurrentPage - 1) * pageQuery.PageSize;
+            long currentPage = pageQuery.CurrentPage - 1;
+            if (currentPage < 0)
+            {
+                currentPage = 0;
+            }
+            long nBegin = currentPage * pageQuery.PageSize;
             long tonums = nBegin + pageQuery.PageSize;
             if (pageQuery.Total != 0 && pageQuery.Total < tonums)
             {
@@ -320,7 +325,7 @@ namespace Frameset.Core.Dao.Meta
             }
             else if (!string.IsNullOrWhiteSpace(pageQuery.OrderField))
             {
-                pagingSelect.Append(ORDERSTR).Append(pageQuery.OrderField).Append(" ").Append(pageQuery.OrderAsc ? " ASC" : " DESC").Append(") as rownum");
+                pagingSelect.Append(ORDERSTR).Append(pageQuery.OrderField).Append(' ').Append(pageQuery.OrderAsc ? " ASC" : " DESC").Append(") as rownum");
             }
             else
             {

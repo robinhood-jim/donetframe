@@ -70,7 +70,7 @@ namespace Frameset.Core.Dao.Utils
                     Constants.MetaType dataType = Constants.MetaTypeOfType(prop.PropertyType);
                     FieldBuilder builder = new(entityType);
                     builder.Property(prop);
-                    
+
                     if (attributes.Length > 0)
                     {
                         for (int i = 0; i < attributes.Length; i++)
@@ -161,13 +161,18 @@ namespace Frameset.Core.Dao.Utils
                             }
                             builder.DataType(dataType);
                         }
-                        
+
                         if (builder.Acceptable())
                         {
                             builder.Getter(ReflectionUtils.GetGetter(entityType, propName)).Setter(ReflectionUtils.GetSetter(entityType, propName));
                             fields.Add(builder.Build());
                         }
-                     
+                        else if (!entityContent.IfExplicit)
+                        {
+                            builder.Getter(ReflectionUtils.GetGetter(entityType, propName)).Setter(ReflectionUtils.GetSetter(entityType, propName));
+                            builder.PropertyName(propName).DataType(dataType).FieldName(Core.Utils.StringUtils.CamelCaseLowConvert(propName)).DataType(Constants.MetaTypeOfType(prop.PropertyType));
+                            fields.Add(builder.Build());
+                        }
                     }
                     else if (!entityContent.IfExplicit)
                     {
@@ -175,7 +180,7 @@ namespace Frameset.Core.Dao.Utils
                         builder.PropertyName(propName).DataType(dataType).FieldName(Core.Utils.StringUtils.CamelCaseLowConvert(propName)).DataType(Constants.MetaTypeOfType(prop.PropertyType));
                         fields.Add(builder.Build());
                     }
-                   
+
                 }
 
                 if (!fields.IsNullOrEmpty())

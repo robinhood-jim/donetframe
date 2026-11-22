@@ -25,33 +25,29 @@ namespace Frameset.WebMvc.Services.Org.Impl
 
             if (!securityUtils.IsLogin() && inputDict.TryGetValue("phoneNum", out object? phoneNum))
             {
-                List<Employer> employers = dbContext.QueryModelsByField<Employer>(nameof(Employer.PhoneNum), Constants.SqlOperator.EQ, [phoneNum]);
+                List<Employer> employers = dbContext.QueryModelsByField<Employer>(nameof(Employer.ContactPhone), Constants.SqlOperator.EQ, [phoneNum]);
                 if (employers == null || employers.IsNullOrEmpty())
                 {
-                    ConvertUtil.FromInput(inputDict, out SysUser sysUser);
+                    ConvertUtil.FromInput(inputDict, out UserApply userApply);
                     ConvertUtil.FromInput(inputDict, out Employer employer);
-                    sysUser.UserStatus = Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT);
+                    //sysUser.UserStatus = Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT);
                     employer.AuditStatus = Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT);
                     enterprise.AuditStatus = Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT);
                     string activeCode = StringUtils.GenerateRandomChar(random, 16);
-                    dbContext.SetAutoCommit(false);
                     try
                     {
                         dbContext.SaveEntity(employer);
                         long employerId = employer.Id;
                         enterprise.OwnerId = employerId;
                         dbContext.SaveEntity(enterprise);
-                        dbContext.SaveEntity(sysUser);
-                        dbContext.SaveChanges();
+                        dbContext.SaveEntity(userApply);
+
                     }
                     catch (Exception ex)
                     {
                         throw new ServiceException(ex.Message, ex);
                     }
-                    finally
-                    {
-                        dbContext.ResetCommitStatus();
-                    }
+
                 }
                 else
                 {
@@ -64,7 +60,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
                 SysUser sysUser = dbContext.GetById<SysUser, long>(Convert.ToInt64(userId));
                 Trace.Assert(sysUser != null && sysUser.EmployerId > 0, "");
                 Employer employer = dbContext.GetById<Employer, long>(sysUser.EmployerId);
-                int count = dbContext.Count<Enterprise>(e => e.OwnerId == Convert.ToInt64(userId) && e.Status.Equals(Constants.VALID));
+                int count = dbContext.Count<Enterprise>(e => e.OwnerId == Convert.ToInt64(sysUser.EmployerId) && e.Status.Equals(Constants.VALID));
 
             }
             return true;
@@ -100,7 +96,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
                     SysOrg org = new SysOrg()
                     {
                         OrgName = enterprise.Name,
-                        OrgCode = enterprise.Code,
+                        OrgCode = enterprise.CreditNo,
                         OrgType = "3",
                         Pid = 0,
                         Level = 1,
@@ -112,7 +108,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
                     TenantInfo info = new TenantInfo()
                     {
                         TenantName = enterprise.Name,
-                        TenantCode = enterprise.Code,
+                        TenantCode = enterprise.CreditNo,
                         EntId = enterpriseId,
                         OrgId = orgId,
                         RegTime = DateTime.Now

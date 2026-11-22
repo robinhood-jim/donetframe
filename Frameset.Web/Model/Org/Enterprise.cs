@@ -22,7 +22,7 @@ namespace Frameset.Web.Model.Org
         {
             get; set;
         } = string.Empty;
-        public string Code
+        public string CreditNo
         {
             get; set;
         } = string.Empty;

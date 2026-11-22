@@ -109,7 +109,7 @@ namespace Frameset.Office.Excel.Meta
             }
             int totalNum = 0;
             PropertyInfo[] propertyInfos = entityType.GetProperties();
-            if (propertyInfos.Count() > 0)
+            if (propertyInfos.Length > 0)
             {
                 foreach (PropertyInfo prop in propertyInfos)
                 {
@@ -136,14 +136,14 @@ namespace Frameset.Office.Excel.Meta
                     }
                 }
                 FieldInfo[] fieldInfos = entityType.GetFields();
-                if (fieldInfos.Count() > 0)
+                if (fieldInfos.Length > 0)
                 {
                     foreach (FieldInfo field in fieldInfos)
                     {
                         object[] propAttr = field.GetCustomAttributes(false);
                         string propName = field.Name;
                         string columnName = field.Name;
-                        if (propAttr.Count() > 0)
+                        if (propAttr.Length > 0)
                         {
                             ExcelCellProp cellProp = new ExcelCellProp();
                             cellProp.ColumnCode = propName;

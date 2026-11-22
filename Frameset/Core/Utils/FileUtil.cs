@@ -10,8 +10,8 @@ namespace Frameset.Core.Utils
     public class FileUtil
     {
         private static Dictionary<string, string> contentTypeMap = new Dictionary<string, string>();
-        private static IList<string> suffix = new List<string>();
-        private static IList<CompressType> compressTypes = new List<CompressType>();
+        private static List<string> suffix = new List<string>();
+        private static List<CompressType> compressTypes = new List<CompressType>();
         static FileUtil()
         {
             Type? type = MethodBase.GetCurrentMethod()?.DeclaringType;

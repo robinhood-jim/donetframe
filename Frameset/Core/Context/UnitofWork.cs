@@ -15,10 +15,37 @@ namespace Frameset.Core.Context
         private DbTransaction? transaction;
         private DbConnection? connection;
         int _disposeCounter;
+        private string dsName = null!;
+        public DbTransaction? CurrentTransaction() => transaction;
+        public UnitofWork()
+        {
+
+        }
         public UnitofWork(IAdoDao dao)
         {
             this.dao = dao;
         }
+        public void SetDsName(string dsName = "core")
+        {
+            dao = DAOFactory.GetAdoDao(dsName);
+            this.dsName = dsName;
+        }
+        public void SetAdoDao(IAdoDao dao)
+        {
+            if (this.dao == null)
+            {
+                this.dao = dao;
+            }
+        }
+        public void TurnOffAutoCommit()
+        {
+            DbContextFactory.GetContext(dsName).SetAutoCommit(false);
+        }
+        public void ResetAutoCommit()
+        {
+            DbContextFactory.GetContext(dsName).ResetCommitStatus();
+        }
+
         public void Commit()
         {
             try
@@ -39,7 +66,7 @@ namespace Frameset.Core.Context
             }
         }
 
-        public DbTransaction GetOrBeginTransaction()
+        public DbTransaction BeginTransaction()
         {
             Trace.Assert(dao != null);
             if (transaction != null)
@@ -48,8 +75,11 @@ namespace Frameset.Core.Context
             }
             try
             {
-                connection = dao.GetDialect().GetDbConnection(dao.GetConnectString());
-                connection.Open();
+                if (connection == null)
+                {
+                    connection = dao.GetDialect().GetDbConnection(dao.GetConnectString());
+                }
+                CheckOpen();
                 transaction = connection.BeginTransaction();
                 return transaction;
             }
@@ -58,13 +88,23 @@ namespace Frameset.Core.Context
                 throw new BaseSqlException(ex.Message, ex);
             }
         }
+
         public DbConnection GetConnection()
         {
+            Trace.Assert(dao != null);
             if (connection != null)
             {
                 return connection;
             }
-            throw new ConfigIncorrectException("connection is null.you must call begintransaction first!");
+            try
+            {
+                connection = dao.GetDialect().GetDbConnection(dao.GetConnectString());
+                return connection;
+            }
+            catch (Exception ex)
+            {
+                throw new BaseSqlException(ex.Message, ex);
+            }
         }
         public void Rollback()
         {
@@ -78,7 +118,6 @@ namespace Frameset.Core.Context
             catch (Exception ex)
             {
                 LogUtils.Error($"encounter error {ex.Message}");
-                throw new BaseSqlException(ex.Message, ex);
             }
             finally
             {
@@ -116,6 +155,13 @@ namespace Frameset.Core.Context
                 GC.SuppressFinalize(this);
             }
 
+        }
+        protected void CheckOpen()
+        {
+            if (connection != null && connection.State != ConnectionState.Open)
+            {
+                connection.Open();
+            }
         }
     }
 }

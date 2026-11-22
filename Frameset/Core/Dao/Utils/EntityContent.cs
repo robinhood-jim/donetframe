@@ -72,7 +72,7 @@ namespace Frameset.Core.Dao.Utils
             StringBuilder builder = new StringBuilder();
             if (!Schema.IsNullOrEmpty())
             {
-                builder.Append(Schema).Append(".");
+                builder.Append(Schema).Append('.');
             }
             builder.Append(TableName);
             return builder.ToString();

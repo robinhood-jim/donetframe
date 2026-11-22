@@ -173,9 +173,9 @@ namespace Frameset.Core.Dao.Meta
                     Trace.Assert(storageCfgMap != null);
                     foreach (var entry in storageCfgMap)
                     {
-                        builder.Append(entry.Key).Append(" ").Append(entry.Value).Append("\n");
+                        builder.Append(entry.Key).Append(' ').Append(entry.Value).Append('\n');
                     }
-                    builder.Append(")");
+                    builder.Append(')');
                 }
             }
         }

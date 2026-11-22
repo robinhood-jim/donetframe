@@ -6,6 +6,8 @@ using Frameset.Core.Linq;
 using Frameset.Core.Model;
 using Frameset.Core.Query;
 using Frameset.Core.Query.Dto;
+using Frameset.Core.Utils;
+using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -25,6 +27,7 @@ namespace Frameset.Core.Service
             this.dsName = dsName;
             dbContext = DbContextFactory.GetContext(dsName);
         }
+
         public bool SaveEntity(V entity)
         {
             Trace.Assert(entity != null, "");
@@ -66,6 +69,10 @@ namespace Frameset.Core.Service
         public PageDTO<V> QueryModelsPage(PageQuery query)
         {
             return dbContext.QueryModelsPage<V>(query);
+        }
+        public PageDTO<O> QueryPageLinq<O>(PageQuery query, CustomQueryable<O>? linqQuery) where O : notnull
+        {
+            return dbContext.QueryPageLinq(query, linqQuery);
         }
         public List<V> QueryByCondition(FilterCondition condition, PageQuery? query = null)
         {
@@ -115,13 +122,64 @@ namespace Frameset.Core.Service
         {
             return dbContext.GetDao();
         }
-        public IQueryable<V> Query()
+        public CustomQueryable<V> Query()
         {
             return new CustomQueryable<V>(dbContext.GetDao());
         }
         public int SaveBatch(List<V> lists)
         {
             return dbContext.SaveEntities(lists);
+        }
+        public PageDTO<O> QueryPageByCondition<O>(PageQuery? query, FilterCondition condition, Func<V, O>? constructFun = null) where O : notnull
+        {
+            Type voType = typeof(O);
+            PageDTO<V> vos = dbContext.QueryPageByCondition<V>(query, condition);
+            return new PageDTO<O>(vos.Total, vos.Limit, query!.CurrentPage, vos.Results.Select(x =>
+                {
+                    O? obj = constructFun != null ? constructFun.Invoke(x) : Activator.CreateInstance<O>();
+                    if (constructFun == null)
+                    {
+                        BeanUtils.CopyProperties(x, obj);
+                    }
+                    return obj;
+                }).ToList());
+
+        }
+        public bool DeleteAndAddByUpdate<V1, T>(List<T> origins, List<T> news, Func<List<T>, bool> deleteFunc, Func<T, V1> constructFunc) where V1 : BaseEntity where T : notnull
+        {
+            if (!origins.IsNullOrEmpty())
+            {
+                if (news.IsNullOrEmpty())
+                {
+                    return false;
+                }
+                List<T> deletes = origins.Except(news).ToList();
+                List<T> adds = news.Except(origins).ToList();
+                bool executeOk = false;
+                if (!deletes.IsNullOrEmpty())
+                {
+                    executeOk = deleteFunc.Invoke(deletes);
+                }
+                if (executeOk && adds.IsNullOrEmpty())
+                {
+                    List<V1> lists = [];
+                    foreach (T id in adds)
+                    {
+                        lists.Add(constructFunc.Invoke(id));
+                    }
+                    return dbContext.SaveEntities(lists) > 0;
+                }
+                return false;
+            }
+            else
+            {
+                List<V1> lists = [];
+                foreach (T id in news)
+                {
+                    lists.Add(constructFunc.Invoke(id));
+                }
+                return dbContext.SaveEntities(lists) > 0;
+            }
         }
         public IDbContext GetContext()
         {
@@ -140,5 +198,7 @@ namespace Frameset.Core.Service
         {
 
         }
+
+
     }
 }

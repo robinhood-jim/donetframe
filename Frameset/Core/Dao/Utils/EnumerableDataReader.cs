@@ -298,7 +298,7 @@ namespace Frameset.Core.Dao.Utils
         public int GetValues(object[] values)
         {
             string[] array = memberNames;
-            object target = current;
+            object target = current!;
 
             int num = Math.Min(values.Length, array.Length);
             for (int i = 0; i < num; i++)

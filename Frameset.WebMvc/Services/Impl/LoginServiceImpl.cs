@@ -2,6 +2,7 @@
 using Frameset.Core.Common;
 using Frameset.Core.Context;
 using Frameset.Core.Exceptions;
+using Frameset.Core.Linq;
 using Frameset.Core.Utils;
 using Frameset.Web.Model.User;
 using Frameset.Web.Services;
@@ -28,9 +29,9 @@ namespace Frameset.WebMvc.Services.Impl
             try
             {
                 Trace.Assert(!string.IsNullOrWhiteSpace(request.UserAccount) || string.IsNullOrWhiteSpace(request.Password), "usename or password required!");
-                IQueryable<SysUser> linqQuery = sysResourceService.GetDao().Query<SysUser>();
+                CustomQueryable<SysUser> linqQuery = sysResourceService.GetDao().Query<SysUser>();
                 int userStatus = Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT);
-                List<SysUser> users = linqQuery.Where(s => (s.UserAccount.Equals(request.UserAccount) || s.PhoneNum.Equals(request.UserAccount)) && s.Status.Equals(Constants.VALID) && s.UserStatus > userStatus).ToList();
+                List<SysUser> users = linqQuery.Where(s => (s.UserAccount.Equals(request.UserAccount) || s.PhoneNum.Equals(request.UserAccount)) && s.AccountType.Equals(request.AccountType) && s.Status.Equals(Constants.VALID) && s.UserStatus > userStatus).ToList();
 
                 if (users.Count == 0)
                 {

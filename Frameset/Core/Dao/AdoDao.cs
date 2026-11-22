@@ -21,7 +21,6 @@ using System.Data.Common;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 
 
@@ -40,11 +39,11 @@ namespace Frameset.Core.Dao
         #region Construct
         private AdoDao(string connectionStr)
         {
-            this._connectionStr = connectionStr;
+            _connectionStr = connectionStr;
         }
         internal AdoDao(string dbTypeStr, string connectionStr) : this(connectionStr)
         {
-            this._dbTypeStr = dbTypeStr;
+            _dbTypeStr = dbTypeStr;
             _dbType = Constants.DbTypeOf(dbTypeStr);
             _dataMeta = DbDialectFactory.GetInstance(_dbType);
         }
@@ -118,62 +117,30 @@ namespace Frameset.Core.Dao
         #region Query
         public int QueryByInt(DbCommand command, List<DbParameter>? parameters = null)
         {
-            try
-            {
-                if (parameters != null)
-                {
-                    command.Parameters.AddRange(parameters.ToArray());
-                }
-                object? ret = command.ExecuteScalar();
-                return ret == null ? -1 : (int)ret;
-            }
-            catch (Exception ex)
-            {
-                throw new BaseSqlException(ex.Message, ex);
-            }
+            int? ret = DaoUtils.ExecuteScalarWithType<int>(command, parameters);
+            return ret != null ? ret.Value : -1;
         }
-
         public long QueryByLong(DbCommand command, List<DbParameter>? parameters = null)
         {
-            try
-            {
-                if (parameters != null)
-                {
-                    command.Parameters.AddRange(parameters.ToArray());
-                }
-                object? ret = command.ExecuteScalar();
-                return ret == null ? -1 : (long)ret;
-            }
-            catch (Exception ex)
-            {
-                throw new BaseSqlException(ex.Message, ex);
-            }
+            long? ret = DaoUtils.ExecuteScalarWithType<long>(command, parameters);
+            return ret != null ? ret.Value : -1;
         }
-
         public List<V> QueryModelsBySql<V>(DbCommand command, List<DbParameter> parameters)
         {
             Type modelType = typeof(V);
-            Trace.Assert(modelType.IsSubclassOf(typeof(BaseEntity)));
+            if (!modelType.IsSubclassOf(typeof(BaseEntity)))
+            {
+                throw new ConfigIncorrectException("return type is not sub class of BaseEntity");
+            }
             if (!parameters.IsNullOrEmpty())
             {
+                command.Parameters.Clear();
                 command.Parameters.AddRange(parameters.ToArray());
             }
             List<V> retList = [];
             Dictionary<string, FieldContent> map = EntityReflectUtils.GetFieldsMap(modelType);
             using DbDataReader reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                dynamic? entity = Activator.CreateInstance<V>();
-                for (int col = 0; col < reader.FieldCount; col++)
-                {
-                    string propName = reader.GetName(col);
-                    object value = reader[col];
-                    FieldContent content = map[propName];
-                    DaoUtils.WrapEntity(map, content, propName, entity, value);
-                }
-                retList.Add(entity);
-            }
-
+            DaoUtils.WrapResult(reader, retList, map, typeof(V));
             return retList;
         }
         public List<BaseEntity> QueryModelsBySql(Type modelType, DbCommand command, List<DbParameter> parameters)
@@ -181,40 +148,31 @@ namespace Frameset.Core.Dao
             Trace.Assert(modelType.IsSubclassOf(typeof(BaseEntity)));
             if (!parameters.IsNullOrEmpty())
             {
+                command.Parameters.Clear();
                 command.Parameters.AddRange(parameters.ToArray());
             }
             List<BaseEntity> retList = [];
             Dictionary<string, FieldContent> map = EntityReflectUtils.GetFieldsMap(modelType);
             using DbDataReader reader = command.ExecuteReader();
-            while (reader.Read())
-            {
-                dynamic? entity = Activator.CreateInstance(modelType);
-                for (int col = 0; col < reader.FieldCount; col++)
-                {
-                    string propName = reader.GetName(col);
-                    object value = reader[col];
-                    FieldContent content = map[propName];
-                    DaoUtils.WrapEntity(map, content, propName, entity, value);
-                }
-                retList.Add(entity);
-            }
-
+            DaoUtils.WrapResult(reader, retList, map, modelType);
             return retList;
         }
 
         public List<Dictionary<string, object>> QueryBySql(DbCommand command, object[] objects)
         {
             DbParameter[] parameters = DaoUtils.ParseParameter(_dataMeta, objects);
+            command.Parameters.Clear();
             command.Parameters.AddRange(parameters);
             return DaoUtils.SimpleQuery(command);
         }
 
-        public object QueryBySql(DbCommand command, Type targetType, string querySql, List<DbParameter>? parameters)
+        public object QueryBySql(DbCommand command, Type targetType, string querySql, List<DbParameter>? parameters = null)
         {
             try
             {
                 if (parameters != null && !parameters.IsNullOrEmpty())
                 {
+                    command.Parameters.Clear();
                     command.Parameters.AddRange(parameters.ToArray());
                 }
                 if (targetType.IsTypeDictionary())
@@ -225,7 +183,6 @@ namespace Frameset.Core.Dao
                 var list = Activator.CreateInstance(listType);
                 var addMethod = listType.GetMethod("Add");
                 Trace.Assert(addMethod != null);
-
                 using var reader = command.ExecuteReader();
                 List<string> columns = DaoUtils.GetResultColumns(reader);
                 while (reader.Read())
@@ -251,19 +208,7 @@ namespace Frameset.Core.Dao
                     else
                     {
                         Dictionary<string, MethodParam> methodDict = AnnotationUtils.ReflectObject(targetType);
-                        instance = Activator.CreateInstance(targetType);
-                        Trace.Assert(instance != null);
-                        foreach (var prop in methodDict)
-                        {
-                            if (DaoUtils.HasColumn(columns, prop.Key, out string? dbColName) && !string.IsNullOrWhiteSpace(dbColName))
-                            {
-                                var val = reader[dbColName];
-                                if (val != DBNull.Value)
-                                {
-                                    prop.Value.Setter(instance, ConvertUtil.ParseByType(prop.Value.PropertyInfo.PropertyType, val));
-                                }
-                            }
-                        }
+                        instance = DaoUtils.WrapWithMethodDict(targetType, reader, methodDict, columns);
                     }
                     addMethod.Invoke(list, [instance]);
                 }
@@ -280,7 +225,7 @@ namespace Frameset.Core.Dao
         {
             DaoUtils.ParseParameter(_dataMeta, command, namedParamter);
             List<O> retList = [];
-            bool retMap = typeof(O).Equals(typeof(Dictionary<string, object>));
+            bool retMap = typeof(O) == typeof(Dictionary<string, object>);
             Dictionary<string, MethodParam> methodMap = [];
             if (!retMap)
             {
@@ -299,7 +244,6 @@ namespace Frameset.Core.Dao
         {
             DaoUtils.ParseParameter(_dataMeta, command, query.Parameters);
             string querySql;
-            string countSql;
             ResultMap? mappingMap = null;
             if (!query.QueryId.IsNullOrEmpty())
             {
@@ -311,7 +255,7 @@ namespace Frameset.Core.Dao
             {
                 querySql = query.QuerySql;
             }
-            countSql = _dataMeta.GenerateCountSql(querySql);
+            string countSql = _dataMeta.GenerateCountSql(querySql);
             command.CommandText = countSql;
             DaoUtils.AppendParameters(command, _dataMeta, query.Parameters);
             long count = QueryByLong(command);
@@ -320,7 +264,6 @@ namespace Frameset.Core.Dao
             Type retType = typeof(V);
             bool ifRetMap = false;
             Dictionary<string, MethodParam> methodMap = [];
-
             if (retType == typeof(Dictionary<string, object>))
             {
                 ifRetMap = true;
@@ -371,7 +314,6 @@ namespace Frameset.Core.Dao
             {
                 methodMap = AnnotationUtils.ReflectObject(retType);
             }
-
             using DbDataReader reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -381,148 +323,13 @@ namespace Frameset.Core.Dao
         }
         public List<O> QueryByFields<O>(Type entityType, DbCommand command, QueryParameter queryParams)
         {
-            StringBuilder builder = new();
-            string? selectPart = null;
-            StringBuilder newColumnsBuilder = new();
-            StringBuilder havingBuiler = new();
-            StringBuilder groupByBuilder = new();
-            Dictionary<string, FieldContent> fieldMap = EntityReflectUtils.GetFieldsMap(entityType);
-            Dictionary<string, string> propFieldMap = [];
-            EntityContent entityContent = EntityReflectUtils.GetEntityInfo(entityType);
-            Dictionary<string, int> duplicatedMap = [];
-            StringBuilder whereBuilder = new();
-            Dictionary<string, object> preparedMap = [];
-            if (!queryParams.SelectColumns.IsNullOrEmpty())
-            {
-                StringBuilder originBuilder = new(Constants.SQL_SELECT);
-                foreach (var columnName in queryParams.SelectColumns.Split(','))
-                {
-                    fieldMap.TryGetValue(columnName, out FieldContent? oContent);
-                    Trace.Assert(oContent != null, "property " + columnName + " not defined in Model " + entityType.Name);
-                    originBuilder.Append(oContent.FieldName).Append(Constants.SQL_AS).Append(oContent.PropertyName).Append(',');
-                }
-                originBuilder.Remove(originBuilder.Length - 1, 1);
-                selectPart = originBuilder.ToString();
-            }
-            if (!queryParams.NewColumns.IsNullOrEmpty())
-            {
-                foreach (var newEntry in queryParams.NewColumns)
-                {
-                    string asColumnName = newEntry.Key;
-                    string? entryValue = newEntry.Value.ToString();
-                    Trace.Assert(!string.IsNullOrWhiteSpace(entryValue), "");
-                    List<string>? columns = JsonSerializer.Deserialize<List<string>>(entryValue);
-                    Trace.Assert(columns != null);
-                    StringBuilder arithBuilder = new();
-                    bool containFunc = false;
-                    foreach (var selPart in columns)
-                    {
-                        if (Constants.SQLFUNCTIONS.Contains(selPart.ToUpper()))
-                        {
-                            containFunc = true;
-                            arithBuilder.Append(selPart).Append('(');
-                        }
-                        else
-                        {
-                            fieldMap.TryGetValue(selPart, out FieldContent? fieldContent);
-                            arithBuilder.Append(fieldContent != null ? fieldContent.FieldName : selPart);
-                        }
-                    }
-                    if (containFunc)
-                    {
-                        arithBuilder.Append(')');
-                    }
-                    newColumnsBuilder.Append(arithBuilder).Append(Constants.SQL_AS).Append(asColumnName);
-                    propFieldMap.TryAdd(asColumnName, arithBuilder.ToString());
-                }
-            }
-            if (!queryParams.GroupBy.IsNullOrEmpty())
-            {
-                foreach (var columnName in queryParams.GroupBy.Split(','))
-                {
-                    fieldMap.TryGetValue(columnName, out FieldContent? oContent);
-                    Trace.Assert(oContent != null, "property " + columnName + " not defined in Model " + entityType.Name);
-                    groupByBuilder.Append(oContent.FieldName).Append(',');
-                }
-            }
-            if (!queryParams.Having.IsNullOrEmpty())
-            {
-                foreach (var havingEntry in queryParams.Having)
-                {
-                    string columnName = havingEntry.Key;
-                    propFieldMap.TryGetValue(columnName, out string? funcStr);
-                    Trace.Assert(!funcStr.IsNullOrEmpty(), "having column alias not defined!");
-                    if (havingEntry.Value is JsonElement)
-                    {
-                        string? havingEntryValue = havingEntry.Value.ToString();
-                        Trace.Assert(!string.IsNullOrWhiteSpace(havingEntryValue));
-                        Dictionary<string, object>? dict1 = JsonSerializer.Deserialize<Dictionary<string, object>>(havingEntryValue);
-                        Trace.Assert(dict1 != null);
-                        if (dict1.TryGetValue("operator", out object? operObj))
-                        {
-                            string? operStr = operObj.ToString();
-                            Trace.Assert(!string.IsNullOrWhiteSpace(operStr));
-                            Constants.SqlOperator compareOper = Constants.Parse(operStr);
-                            double cmpValue = Convert.ToDouble(dict1["values"].ToString());
-
-                            havingBuiler.Append(funcStr).Append(Constants.OperatorValue(compareOper)).Append('@').Append(columnName).Append(Constants.SQL_AND);
-                            preparedMap.TryAdd(columnName, cmpValue);
-                        }
-                    }
-                    else
-                    {
-                        havingBuiler.Append(funcStr).Append('=').Append('@').Append(columnName).Append(Constants.SQL_AND);
-                        preparedMap.TryAdd(columnName, Convert.ToDouble(havingEntry.Value.ToString()));
-                    }
-                }
-            }
-            string orderByStr = queryParams.OrderBy;
-
-            foreach (var entry in queryParams.Parameters)
-            {
-                DaoUtils.AppendCondition(entry.Key, entry.Value, fieldMap, whereBuilder, duplicatedMap, preparedMap);
-                if (whereBuilder.Length > 0)
-                {
-                    whereBuilder.Append(Constants.SQL_AND);
-                }
-            }
-            if (selectPart.IsNullOrEmpty())
-            {
-                builder.Append(SqlUtils.GetSelectSql(entityType)).Append(Constants.SQL_WHERE);
-            }
-            else
-            {
-                builder.Append(selectPart);
-                if (newColumnsBuilder.Length > 0)
-                {
-                    builder.Append(',').Append(newColumnsBuilder);
-                }
-                builder.Append(" FROM ").Append(entityContent.GetTableName()).Append(Constants.SQL_WHERE);
-            }
-            whereBuilder.Remove(whereBuilder.Length - Constants.SQL_AND.Length, Constants.SQL_AND.Length);
-            builder.Append(whereBuilder);
-            if (groupByBuilder.Length > 0)
-            {
-                groupByBuilder.Remove(groupByBuilder.Length - 1, 1);
-                builder.Append(Constants.SQL_GROUPBY).Append(groupByBuilder);
-            }
-            if (havingBuiler.Length > 0)
-            {
-                havingBuiler.Remove(havingBuiler.Length - Constants.SQL_AND.Length, Constants.SQL_AND.Length);
-                builder.Append(Constants.SQL_HAVING).Append(havingBuiler);
-            }
-            if (!orderByStr.IsNullOrEmpty())
-            {
-                builder.Append(Constants.SQL_ORDERBY).Append(orderByStr);
-            }
-            LogUtils.Debug($"query Sql={builder}");
-
-            command.CommandText = builder.ToString();
+            string querySql = DaoUtils.AppendSql(entityType, queryParams, out Dictionary<string, object> preparedMap);
+            command.CommandText = querySql;
             bool ifRetMap = false;
             var retList = new List<O>();
             Type retType = typeof(O);
             Dictionary<string, MethodParam>? methodMap = null;
-            if (retType.Equals(typeof(Dictionary<string, object>)))
+            if (retType == typeof(Dictionary<string, object>))
             {
                 ifRetMap = true;
             }
@@ -557,11 +364,8 @@ namespace Frameset.Core.Dao
                 methodMap = AnnotationUtils.ReflectObject(retType);
             }
             DaoUtils.AppendParameters(command, _dataMeta, paramMap);
-
             var listType = typeof(List<>).MakeGenericType(retType);
-
             dynamic? retList = Activator.CreateInstance(listType);
-
             using DbDataReader reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -575,7 +379,7 @@ namespace Frameset.Core.Dao
                 {
                     ret = Activator.CreateInstance(retType);
                 }
-                Trace.Assert(ret != null);
+                //Trace.Assert(ret != null);
                 for (int col = 0; col < reader.FieldCount; col++)
                 {
                     string columnName = reader.GetName(col);
@@ -596,7 +400,7 @@ namespace Frameset.Core.Dao
                         {
                             if (!Convert.IsDBNull(reader[col]))
                             {
-                                param.Setter(ret, ConvertUtil.ParseByType(param.ParamType, reader[col]));
+                                param.Setter(ret!, ConvertUtil.ParseByType(param.ParamType, reader[col]));
                             }
                         }
                     }
@@ -639,9 +443,17 @@ namespace Frameset.Core.Dao
                 action.Invoke(reader);
             }
         }
-        public IQueryable<T> Query<T>() where T : BaseEntity
+        public CustomQueryable<T> Query<T>() where T : BaseEntity
         {
             return new CustomQueryable<T>(this);
+        }
+        public DbConnection GetConnection()
+        {
+            return _dataMeta.GetDbConnection(_connectionStr);
+        }
+        public DbCommand CreateCommand(DbConnection connection, string sql)
+        {
+            return _dataMeta.GetDbCommand(connection, sql);
         }
         #endregion
         #region Crud
@@ -686,7 +498,6 @@ namespace Frameset.Core.Dao
             command.CommandText = sql;
             return command.ExecuteNonQuery();
         }
-
         public void GetSqlAndParameterByCondition<V>(FilterCondition condition, out StringBuilder builder, out Dictionary<string, object> queryParameter)
         {
             queryParameter = [];
@@ -702,13 +513,9 @@ namespace Frameset.Core.Dao
                 Log.Debug("using Query {Query}", builder.ToString());
             }
         }
-
-
         public int ExecuteMapper(CompositeSegment segment, string nameSpace, string executeId, DbCommand command, Dictionary<string, object> paramMap)
         {
-
             return command.ExecuteNonQuery();
-
         }
         public long InsertBatch(DbConnection connection, string schema, string tableName, List<DataSetColumnMeta> metas, IEnumerable<Dictionary<string, object>> models, CancellationToken token, int batchSize = 10000)
         {
@@ -718,8 +525,6 @@ namespace Frameset.Core.Dao
         {
             return GetDialect().BatchInsert(this, connection, list, batchSize);
         }
-
-
         #endregion
         public string GetConnectString()
         {
@@ -730,7 +535,6 @@ namespace Frameset.Core.Dao
         {
             return _dbTypeStr;
         }
-
         public Constants.DbType GetDbType()
         {
             return _dbType;
@@ -743,12 +547,10 @@ namespace Frameset.Core.Dao
         {
             return _schema;
         }
-
         public DbParameter WrapParameter(string key, object value)
         {
             return _dataMeta.WrapParameter(key, value);
         }
-
         public void Dispose()
         {
             Dispose(true);

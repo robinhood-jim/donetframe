@@ -153,6 +153,7 @@ namespace Frameset.Core.Context
             }
             throw new ConfigIncorrectException($"bean not defined!");
         }
+
         public static List<Type> ScanAndReloadService(Type type)
         {
             List<Type> types = type.ScanTypesWithAttribute();

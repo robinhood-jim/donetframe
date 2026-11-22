@@ -4,6 +4,7 @@ using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
 using Frameset.Core.Query;
 using Frameset.Core.Utils;
+using Frameset.Web.Annotation;
 using Frameset.Web.Controller;
 using Frameset.Web.Model.User;
 using Frameset.Web.Services;
@@ -67,6 +68,7 @@ namespace Frameset.WebMvc.Controllers.User
             return GetEntity(id);
         }
         [HttpPost("save")]
+        [UnitofWork]
         public IActionResult Save([FromBody] SysUserDto dto)
         {
             if (_service.SaveUserInfo(dto, _defaultPwd))
@@ -77,6 +79,7 @@ namespace Frameset.WebMvc.Controllers.User
         }
         [HttpPut("update")]
         [Authorize("Permission.SysUser")]
+        [UnitofWork]
         public IActionResult Update([FromBody] SysUserDto dto)
         {
             if (_service.UpdateUserInfo(dto))

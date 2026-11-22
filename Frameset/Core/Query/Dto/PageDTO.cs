@@ -10,6 +10,7 @@ namespace Frameset.Core.Query.Dto
         public string OrderField { get; set; } = null!;
         public long Total { get; set; }
         public List<V> Results { get; set; } = new List<V>();
+
         public PageDTO(long total, long limit)
         {
             Total = total;
@@ -32,8 +33,16 @@ namespace Frameset.Core.Query.Dto
                 pageSize++;
             }
             Count = pageSize;
+            if (Page > Count)
+            {
+                Page = Count;
+            }
         }
         public PageDTO(long total, long limit, List<V> list) : this(total, limit)
+        {
+            Results = list;
+        }
+        public PageDTO(long total, long limit, long currentPage, List<V> list) : this(total, limit, currentPage)
         {
             Results = list;
         }

@@ -13,7 +13,10 @@ public class LoginRequest
         get;
         set;
     } = string.Empty;
-
+    public string AccountType
+    {
+        get; set;
+    } = string.Empty;
     public string? VerifyId
     {
         get;

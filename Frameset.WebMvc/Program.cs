@@ -127,6 +127,10 @@ builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + "
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 builder.Services.AddSingleton<ISecurityUtils, SecurityUtils>();
 builder.Services.AddSingleton<IMetaObjectHandler, ColumnAutoFillHandler>();
+builder.Services.AddScoped<UpdateEntry>();
+builder.Services.AddScoped<IUnitofWork, UnitofWork>();
+builder.Services.AddSingleton<RepeatedSubmitCache>();
+builder.Services.AddHttpContextAccessor();
 //DateTime Convert
 CustomDateTimeConverter converter = new CustomDateTimeConverter();
 builder.Services.AddSingleton(c => converter);
@@ -173,7 +177,6 @@ app.UseMiddleware<SecurityBypassMiddleware>();
 app.UseMiddleware<DeChunkerMiddleware>();
 app.UseAuthorization();
 app.UseCors("Policy");
-//RegServiceContext.ScanServices(typeof(ServiceAttribute));
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {

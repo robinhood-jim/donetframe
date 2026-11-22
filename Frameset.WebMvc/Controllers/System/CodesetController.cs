@@ -2,6 +2,7 @@
 using Frameset.Web.Dto;
 using Frameset.Web.Model.System;
 using Frameset.WebMvc.Services.System;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Frameset.WebMvc.Controllers.System
@@ -14,6 +15,7 @@ namespace Frameset.WebMvc.Controllers.System
         {
         }
         [HttpGet("{dictData}")]
+        [AllowAnonymous]
         public ActionResult QueryDict(string dictData)
         {
             List<SysCode>? codes = _service.GetSysCode(dictData);

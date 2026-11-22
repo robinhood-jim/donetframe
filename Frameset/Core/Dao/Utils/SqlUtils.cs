@@ -9,7 +9,6 @@ using System.Collections.Generic;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 
 namespace Frameset.Core.Dao.Utils
@@ -28,7 +27,7 @@ namespace Frameset.Core.Dao.Utils
             List<DbParameter> parameters = new List<DbParameter>();
             if (!entityContent.Schema.IsNullOrEmpty())
             {
-                builder.Append(entityContent.Schema).Append(".");
+                builder.Append(entityContent.Schema).Append(Constants.CHAR_POINT);
             }
             builder.Append(entityContent.TableName);
             InsertSegment segment = new InsertSegment();
@@ -46,14 +45,14 @@ namespace Frameset.Core.Dao.Utils
                     if (!content.IfIncrement && !content.IfSequence)
                     {
                         string paramName = "@val" + pos++;
-                        columnsBuilder.Append(content.FieldName).Append(",");
-                        valuesBuilder.Append(paramName).Append(",");
+                        columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_POINTSEP);
+                        valuesBuilder.Append(paramName).Append(Constants.CHAR_POINTSEP);
                         parameters.Add(dao.GetDialect().WrapParameter(paramName, realVal));
                     }
                     else if (content.IfSequence)
                     {
-                        columnsBuilder.Append(content.FieldName).Append(",");
-                        valuesBuilder.Append(dao.GetDialect().GenerateSequenceFunc(content.SequenceName)).Append(",");
+                        columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_POINTSEP);
+                        valuesBuilder.Append(dao.GetDialect().GenerateSequenceFunc(content.SequenceName)).Append(Constants.CHAR_POINTSEP);
                         segment.Sequence = true;
                         segment.GenKeySetter = content.Setter;
                         segment.GenKeyType = content.ParamType;
@@ -71,14 +70,14 @@ namespace Frameset.Core.Dao.Utils
                     if (logicColumn != null && content.FieldName.Equals(logicColumn.FieldName))
                     {
                         string paramName = "@val" + pos++;
-                        columnsBuilder.Append(content.FieldName).Append(",");
-                        valuesBuilder.Append(paramName).Append(",");
+                        columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_POINTSEP);
+                        valuesBuilder.Append(paramName).Append(Constants.CHAR_POINTSEP);
                         parameters.Add(dao.GetDialect().WrapParameter(paramName, logicColumn.ValidValue));
                     }
                 }
             }
-            builder.Append("(").Append(columnsBuilder.ToString().Substring(0, columnsBuilder.Length - 1)).Append(") values (")
-                .Append(valuesBuilder.ToString().Substring(0, valuesBuilder.Length - 1)).Append(")");
+            builder.Append(Constants.CHAR_LEFTCLAUSE).Append(columnsBuilder.ToString().Substring(0, columnsBuilder.Length - 1)).Append(") values (")
+                .Append(valuesBuilder.ToString().Substring(0, valuesBuilder.Length - 1)).Append(Constants.CHAR_RIHGTCLAUSE);
             if (segment.Increment)
             {
                 builder.Append(dao.GetDialect().AppendKeyHolder());
@@ -134,12 +133,12 @@ namespace Frameset.Core.Dao.Utils
             {
                 if (!content.IfIncrement && !content.IfSequence && content.ParamType.IsFundamentalType())
                 {
-                    columnsBuilder.Append(content.FieldName).Append(",");
-                    valuesBuilder.Append("@" + content.FieldName).Append(",");
+                    columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_POINTSEP);
+                    valuesBuilder.Append("@" + content.FieldName).Append(Constants.CHAR_POINTSEP);
                 }
             }
-            builder.Append("(").Append(columnsBuilder.ToString().Substring(0, columnsBuilder.Length - 1)).Append(") values (")
-                .Append(valuesBuilder.ToString().Substring(0, valuesBuilder.Length - 1)).Append(")");
+            builder.Append(Constants.CHAR_LEFTCLAUSE).Append(columnsBuilder.ToString().Substring(0, columnsBuilder.Length - 1)).Append(") values (")
+                .Append(valuesBuilder.ToString().Substring(0, valuesBuilder.Length - 1)).Append(Constants.CHAR_RIHGTCLAUSE);
             return builder.ToString();
         }
         public static UpdateSegment GetUpdateSegment(IAdoDao dao, BaseEntity origin, BaseEntity update)
@@ -154,7 +153,6 @@ namespace Frameset.Core.Dao.Utils
             List<DbParameter> parameters = new List<DbParameter>();
             StringBuilder whereSegment = new StringBuilder();
             UpdateSegment segment = new UpdateSegment();
-
             builder.Append(entityContent.GetTableName()).Append(" set ");
             foreach (FieldContent content in fields)
             {
@@ -179,7 +177,7 @@ namespace Frameset.Core.Dao.Utils
                         if (!realVal.Equals(originVal))
                         {
                             string paramName = "@val" + pos++;
-                            columnsBuilder.Append(content.FieldName).Append("=").Append(paramName).Append(",");
+                            columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_EQ).Append(paramName).Append(Constants.CHAR_POINTSEP);
                             parameters.Add(dao.GetDialect().WrapParameter(paramName, realVal));
                         }
                     }
@@ -259,7 +257,7 @@ namespace Frameset.Core.Dao.Utils
                     dao.GetDialect().WrapParameter("valid", logicColumn.ValidValue)];
                 parameters.AddRange(ParameterHelper.AddQueryParam(dao, fieldContent, updateBuilder, 0,
                     out _, oper, values));
-                updateBuilder.Append(")");
+                updateBuilder.Append(Constants.CHAR_RIHGTCLAUSE);
                 return Tuple.Create(updateBuilder.ToString(), parameters);
             }
         }
@@ -272,14 +270,14 @@ namespace Frameset.Core.Dao.Utils
             List<DbParameter> parameters = [];
             if (!entityContent.Schema.IsNullOrEmpty())
             {
-                tabBuilder.Append(entityContent.Schema).Append(".");
+                tabBuilder.Append(entityContent.Schema).Append(Constants.CHAR_POINT);
             }
             tabBuilder.Append(entityContent.TableName);
             foreach (FieldContent content in fields)
             {
                 if (!content.IsManyToOne && !content.IsOneToMany)
                 {
-                    fieldsBuilder.Append(content.FieldName).Append(" as ").Append(content.PropertyName).Append(",");
+                    fieldsBuilder.Append(content.FieldName).Append(" as ").Append(content.PropertyName).Append(Constants.CHAR_POINTSEP);
                 }
             }
             return new StringBuilder("select ").Append(fieldsBuilder.ToString().Substring(0, fieldsBuilder.Length - 1)).Append(" from ").Append(tabBuilder).Append(' ').ToString();
@@ -292,7 +290,7 @@ namespace Frameset.Core.Dao.Utils
             {
                 if (!content.IsManyToOne && !content.IsOneToMany)
                 {
-                    builder.Append(content.FieldName).Append(" as ").Append(content.PropertyName).Append(",");
+                    builder.Append(content.FieldName).Append(" as ").Append(content.PropertyName).Append(Constants.CHAR_POINTSEP);
                 }
             }
             builder.Remove(builder.Length - 1, 1);
@@ -318,7 +316,7 @@ namespace Frameset.Core.Dao.Utils
             StringBuilder tabBuilder = new StringBuilder();
             if (!entityContent.Schema.IsNullOrEmpty())
             {
-                tabBuilder.Append(entityContent.Schema).Append(".");
+                tabBuilder.Append(entityContent.Schema).Append(Constants.CHAR_POINT);
             }
             tabBuilder.Append(entityContent.TableName);
             return tabBuilder.ToString();
@@ -329,7 +327,7 @@ namespace Frameset.Core.Dao.Utils
             StringBuilder aliasNameBuilder = new StringBuilder();
             if (!entityAliasMap.IsNullOrEmpty() && entityAliasMap.TryGetValue(condition.TargetEntity.EntityType, out string? aliasName))
             {
-                aliasNameBuilder.Append(aliasName).Append('.');
+                aliasNameBuilder.Append(aliasName).Append(Constants.CHAR_POINT);
             }
             builder.Append(aliasNameBuilder).Append(condition.ColumnName);
             builder.Append(Constants.OperatorValue(condition.Operator));
@@ -397,7 +395,7 @@ namespace Frameset.Core.Dao.Utils
                     break;
                 case Constants.SqlOperator.IN:
                 case Constants.SqlOperator.NOTIN:
-                    builder.Append("(");
+                    builder.Append(Constants.CHAR_LEFTCLAUSE);
                     if (condition.Conditions.IsNullOrEmpty())
                     {
                         for (int i = 0; i < Values.Count; i++)
@@ -406,7 +404,7 @@ namespace Frameset.Core.Dao.Utils
                             valueMap.TryAdd(fieldName + Convert.ToString(i), ConvertUtil.ParseByType(ColumnType, Values[i]));
                             if (i != Values.Count - 1)
                             {
-                                builder.Append(",");
+                                builder.Append(Constants.CHAR_POINTSEP);
                             }
                         }
                     }
@@ -414,13 +412,13 @@ namespace Frameset.Core.Dao.Utils
                     {
                         GenerateSubQuery(builder, condition.Conditions, valueMap, duplicatedMap);
                     }
-                    builder.Append(")");
+                    builder.Append(Constants.CHAR_RIHGTCLAUSE);
                     break;
                 case Constants.SqlOperator.EXISTS:
                 case Constants.SqlOperator.NOTEXISTS:
-                    builder.Append("(");
+                    builder.Append(Constants.CHAR_LEFTCLAUSE);
                     GenerateSubQuery(builder, condition.Conditions, valueMap, duplicatedMap);
-                    builder.Append(")");
+                    builder.Append(Constants.CHAR_RIHGTCLAUSE);
                     break;
                 default:
                     builder.Append("@" + fieldName);
@@ -448,11 +446,11 @@ namespace Frameset.Core.Dao.Utils
                 {
                     case Constants.SqlOperator.IN:
                     case Constants.SqlOperator.NOTIN:
-                        string[] arr = str.Split(',');
+                        string[] arr = str.Split(Constants.CHAR_POINTSEP);
                         retList.AddRange(arr.ToList().Select(x => ConvertUtil.ParseByType(columnType, x)).ToList());
                         break;
                     case Constants.SqlOperator.BT:
-                        string[] arr1 = str.Split(',');
+                        string[] arr1 = str.Split(Constants.CHAR_POINTSEP);
                         Trace.Assert(arr1.Length >= 2, "");
                         retList.Add(ConvertUtil.ParseByType(columnType, arr1[0]));
                         retList.Add(ConvertUtil.ParseByType(columnType, arr1[1]));
@@ -485,7 +483,7 @@ namespace Frameset.Core.Dao.Utils
         {
             get; set;
         } = false;
-        
+
         public IList<object> ParamObjects
         {
             get; set;

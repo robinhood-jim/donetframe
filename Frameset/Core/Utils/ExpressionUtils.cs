@@ -31,7 +31,7 @@ namespace Frameset.Core.Utils
             return typeof(V).GetConstructor(BindingFlags.Instance | BindingFlags.Public, null,
                    CallingConventions.HasThis,
                    constructionTypes,
-                   new ParameterModifier[0]);
+                   Array.Empty<ParameterModifier>());
         }
 
 

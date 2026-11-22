@@ -59,7 +59,7 @@ namespace Frameset.Core.Reflect
     }
     public class MethodParam
     {
-        
+
         public Type ParamType
         {
             get; internal set;

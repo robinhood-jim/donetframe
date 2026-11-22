@@ -1,10 +1,10 @@
 ﻿using Frameset.Core.Annotation;
-using Frameset.Core.Model;
+
 
 namespace Frameset.Web.Model.Org
 {
-    [MappingEntity("t_teanat_info")]
-    public class TenantInfo : BaseEntity
+    [MappingEntity("t_tenant_info")]
+    public class TenantInfo : AbstractModel
     {
         [MappingField(ifPrimary: true, ifIncrement: true)]
         public long Id
@@ -19,19 +19,19 @@ namespace Frameset.Web.Model.Org
         {
             get; set;
         } = string.Empty;
-        public long OrgId
+        public long? OrgId
         {
             get; set;
         }
-        public string Logo
+        public string? Logo
         {
             get; set;
         } = string.Empty;
         public DateTime RegTime
         {
             get; set;
-        }
-        public DateTime AuditTime
+        } = DateTime.Now;
+        public DateTime? AuditTime
         {
             get; set;
         }
@@ -39,6 +39,7 @@ namespace Frameset.Web.Model.Org
         {
             get; set;
         }
+
 
     }
 }

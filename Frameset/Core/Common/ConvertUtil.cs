@@ -12,6 +12,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 
 
 namespace Frameset.Core.Common
@@ -22,11 +23,19 @@ namespace Frameset.Core.Common
         public static object ParseByType(Type targetType, object input)
         {
             object? retVal = null;
+            object? source = input;
             Trace.Assert(input != null, "must not be null!");
-
-            if (targetType.Equals(input.GetType()))
+            if (input.GetType() == typeof(JsonElement))
             {
-                retVal = input;
+                source = ((JsonElement)input).ToString();
+            }
+            if (source == null)
+            {
+                throw new NotSupportedException();
+            }
+            if (targetType.Equals(source.GetType()))
+            {
+                retVal = source;
             }
             else
             {
@@ -37,46 +46,46 @@ namespace Frameset.Core.Common
                 }
                 if (targetType.IsEnum)
                 {
-                    retVal = Enum.Parse(targetType, input.ToString()!);
+                    retVal = Enum.Parse(targetType, source.ToString()!);
                 }
                 else
                 {
                     switch (Type.GetTypeCode(targetType))
                     {
                         case TypeCode.Int32:
-                            retVal = Convert.ToInt32(input);
+                            retVal = Convert.ToInt32(source);
                             break;
                         case TypeCode.Int16:
-                            retVal = Convert.ToInt16(input);
+                            retVal = Convert.ToInt16(source);
                             break;
                         case TypeCode.Int64:
-                            retVal = Convert.ToInt64(input);
+                            retVal = Convert.ToInt64(source);
                             break;
                         case TypeCode.Single:
-                            retVal = Convert.ToSingle(input);
+                            retVal = Convert.ToSingle(source);
                             break;
                         case TypeCode.Double:
-                            retVal = Convert.ToDouble(input);
+                            retVal = Convert.ToDouble(source);
                             break;
                         case TypeCode.Decimal:
-                            retVal = Convert.ToDouble(input);
+                            retVal = Convert.ToDouble(source);
                             break;
                         case TypeCode.DateTime:
-                            DateTime? time = ParseDateTime(input);
+                            DateTime? time = ParseDateTime(source);
                             if (time.HasValue)
                             {
                                 retVal = time.Value;
                             }
                             break;
                         case TypeCode.Boolean:
-                            retVal = string.Equals(input.ToString(), Constants.VALID,
+                            retVal = string.Equals(source.ToString(), Constants.VALID,
                                          StringComparison.OrdinalIgnoreCase) ||
-                                     string.Equals(input.ToString(), Constants.TRUEVALUE, StringComparison.OrdinalIgnoreCase);
+                                     string.Equals(source.ToString(), Constants.TRUEVALUE, StringComparison.OrdinalIgnoreCase);
                             break;
                         default:
                             if (targetType.Equals(typeof(byte[])))
                             {
-                                string? str = input.ToString();
+                                string? str = source.ToString();
                                 Trace.Assert(!string.IsNullOrWhiteSpace(str), "");
                                 retVal = Encoding.UTF8.GetBytes(str);
                             }
@@ -85,11 +94,11 @@ namespace Frameset.Core.Common
                                 TimeZoneInfo timeZoneInfo = TimeZoneInfo.Local;
                                 if (input.GetType().Equals(typeof(DateTime)))
                                 {
-                                    retVal = new DateTimeOffset((DateTime)input, timeZoneInfo.BaseUtcOffset);
+                                    retVal = new DateTimeOffset((DateTime)source, timeZoneInfo.BaseUtcOffset);
                                 }
                                 else
                                 {
-                                    DateTime? stime = ParseDateTime(input);
+                                    DateTime? stime = ParseDateTime(source);
                                     if (stime.HasValue)
                                     {
                                         retVal = new DateTimeOffset(stime.Value, timeZoneInfo.BaseUtcOffset);
@@ -98,7 +107,7 @@ namespace Frameset.Core.Common
                             }
                             else
                             {
-                                retVal = input.ToString();
+                                retVal = source.ToString();
                             }
                             break;
                     }
@@ -265,7 +274,7 @@ namespace Frameset.Core.Common
                 object? value = fieldContent.Getter(update);
                 if (value != null || update.GetDirties().Contains(fieldContent.PropertyName))
                 {
-                    fieldContent.Setter(origin,value);
+                    fieldContent.Setter(origin, value);
                 }
             }
 

@@ -216,11 +216,11 @@ namespace Frameset.Core.Sql
                     {
                         Tuple<Type, FieldContent> tuple = AliasColumn(column.Split('.'));
                         WrapField(groupBuilder, tuple);
-                        groupBuilder.Append(',');
+                        groupBuilder.Append(Constants.CHAR_POINTSEP);
                     }
                     else
                     {
-                        groupBuilder.Append(column).Append(",");
+                        groupBuilder.Append(column).Append(Constants.CHAR_POINTSEP);
                     }
                 }
                 if (groupBuilder.Length > 0)
@@ -264,7 +264,7 @@ namespace Frameset.Core.Sql
                     {
                         orderByBuilder.Append(" DESC");
                     }
-                    orderByBuilder.Append(',');
+                    orderByBuilder.Append(Constants.CHAR_POINTSEP);
                 }
                 if (orderByBuilder.Length > 0)
                 {
@@ -293,7 +293,7 @@ namespace Frameset.Core.Sql
                     {
                         sqlBuilder.Append(field.Item2.PropertyName);
                     }
-                    sqlBuilder.Append(',');
+                    sqlBuilder.Append(Constants.CHAR_POINTSEP);
                 }
             }
             if (!newColumns.IsNullOrEmpty())
@@ -308,7 +308,7 @@ namespace Frameset.Core.Sql
                     {
                         sqlBuilder.Append(tuple.Item2[0]).Append(Constants.SQL_AS).Append(tuple.Item1);
                     }
-                    sqlBuilder.Append(',');
+                    sqlBuilder.Append(Constants.CHAR_POINTSEP);
                 }
             }
             sqlBuilder.Remove(sqlBuilder.Length - 1, 1);
@@ -351,10 +351,10 @@ namespace Frameset.Core.Sql
                     if (entityTypeMap.TryGetValue(tuple.Item1, out Tuple<EntityContent, Dictionary<string, FieldContent>>? _))
                     {
                         entityAliasMap.TryGetValue(tuple.Item1, out string? tabAlias);
-                        whereBuilder.Append(Constants.SQL_AND).Append(tabAlias).Append('.').Append(tuple.Item3.FieldName).Append(Constants.OperatorValue(tuple.Item2)).Append("(");
+                        whereBuilder.Append(Constants.SQL_AND).Append(tabAlias).Append('.').Append(tuple.Item3.FieldName).Append(Constants.OperatorValue(tuple.Item2)).Append(Constants.CHAR_LEFTCLAUSE);
                         tuple.Item4.QueryParamters = QueryParamters;
                         whereBuilder.Append(tuple.Item4.Build());
-                        whereBuilder.Append(')');
+                        whereBuilder.Append(Constants.CHAR_RIHGTCLAUSE);
                     }
                 }
             }
@@ -381,10 +381,10 @@ namespace Frameset.Core.Sql
                 foreach (Tuple<Constants.SqlOperator, SqlBuilder> tuple in subQuerys)
                 {
                     StringBuilder subBuilder = new StringBuilder();
-                    subBuilder.Append(Constants.OperatorValue(tuple.Item1)).Append("(");
+                    subBuilder.Append(Constants.OperatorValue(tuple.Item1)).Append(Constants.CHAR_LEFTCLAUSE);
                     tuple.Item2.QueryParamters = QueryParamters;
                     subBuilder.Append(tuple.Item2.Build());
-                    subBuilder.Append(')');
+                    subBuilder.Append(Constants.CHAR_RIHGTCLAUSE);
                     sqlBuilder.Append(subBuilder);
                 }
             }
@@ -460,7 +460,7 @@ namespace Frameset.Core.Sql
                 else if (Constants.SQLFUNCTIONS.Contains(column.ToUpper()))
                 {
                     hasFunc = true;
-                    columnBuilder.Append(column).Append("(");
+                    columnBuilder.Append(column).Append(Constants.CHAR_LEFTCLAUSE);
                 }
                 else
                 {
@@ -469,7 +469,7 @@ namespace Frameset.Core.Sql
             }
             if (hasFunc)
             {
-                columnBuilder.Append(")");
+                columnBuilder.Append(Constants.CHAR_RIHGTCLAUSE);
             }
             return columnBuilder.ToString();
         }
@@ -479,7 +479,7 @@ namespace Frameset.Core.Sql
         {
             if (entityAliasMap.TryGetValue(field.Item1, out string? tabAlias))
             {
-                builder.Append(tabAlias).Append(".").Append(field.Item2.FieldName);
+                builder.Append(tabAlias).Append(Constants.CHAR_POINT).Append(field.Item2.FieldName);
             }
         }
         public class SqlParameter

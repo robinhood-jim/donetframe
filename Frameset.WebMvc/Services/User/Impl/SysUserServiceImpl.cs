@@ -4,6 +4,7 @@ using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
 using Frameset.Core.Service;
 using Frameset.Core.Utils;
+using Frameset.Web.Model.Org;
 using Frameset.Web.Model.User;
 using Frameset.Web.Services;
 using Frameset.WebMvc.Common;
@@ -42,12 +43,16 @@ namespace Frameset.WebMvc.Services.User.Impl
 
         public bool SaveUserInfo(SysUserDto dto, string password)
         {
+            int count = dbContext.Count<SysUser>(u => u.PhoneNum.Equals(dto.PhoneNum) && u.AccountType == dto.AccountType && u.Status.Equals(Constants.VALID));
+            if (count > 0)
+            {
+                throw new ServiceException($"user with phone {dto.PhoneNum} and accountType {dto.AccountType} exists!");
+            }
             SysUser user = new();
             BeanUtils.CopyProperties(dto, user);
             user.Status = dto.Status ? Constants.VALID : Constants.INVALID;
             user.UserPassword = passwordEncoder.EncodeOrigin(password);
-            user.UserStatus = Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT);
-            dbContext.SetAutoCommit(false);
+            user.UserStatus = Convert.ToInt32(WebConstants.AUDIT_TYPE.VERIFYIED);
             try
             {
                 dbContext.SaveEntity(user);
@@ -58,27 +63,25 @@ namespace Frameset.WebMvc.Services.User.Impl
                     userRoles.Add(new SysUserRole { RoleId = roleId, UserId = userId });
                 }
                 dbContext.SaveEntities(userRoles);
-                dbContext.SaveChanges();
                 return true;
             }
             catch (Exception ex)
             {
                 throw new BaseSqlException(ex.Message, ex);
             }
-            finally
-            {
-                dbContext.ResetCommitStatus();
-            }
-
         }
         public bool UpdateUserInfo(SysUserDto dto)
         {
+            int count = dbContext.Count<SysUser>(u => u.PhoneNum.Equals(dto.PhoneNum) && u.Id != dto.Id && u.AccountType == dto.AccountType && u.Status.Equals(Constants.VALID));
+            if (count > 0)
+            {
+                throw new ServiceException($"user with phone {dto.PhoneNum} and accountType {dto.AccountType} exists!");
+            }
             SysUser user = new();
             BeanUtils.CopyProperties(dto, user);
             SysUser origin = GetById(user.Id);
             List<long> originRoles = origin.UserRoles.Select(x => x.RoleId).ToList();
             List<long> diffs = originRoles.Except(dto.Roles).ToList();
-            dbContext.SetAutoCommit(false);
             bool updateable = false;
             try
             {
@@ -86,29 +89,17 @@ namespace Frameset.WebMvc.Services.User.Impl
                 {
                     updateable = true;
                 }
-                if (!diffs.IsNullOrEmpty() && !dto.Roles.IsNullOrEmpty())
+                if (updateable && !diffs.IsNullOrEmpty() && !dto.Roles.IsNullOrEmpty())
                 {
-                    dbContext.Update<SysUserRole>(u => dto.Roles.Contains(u.RoleId) && u.UserId == user.Id && u.Status.Equals(Constants.VALID), () => new SysUserRole { Status = Constants.INVALID });
-                    List<SysUserRole> userRoles = [];
-                    foreach (long roleId in dto.Roles)
-                    {
-                        userRoles.Add(new SysUserRole { UserId = user.Id, RoleId = roleId });
-                    }
-                    dbContext.SaveEntities(userRoles);
-                    updateable = true;
-                }
-                if (updateable)
-                {
-                    dbContext.SaveChanges();
+                    updateable = false;
+                    updateable = DeleteAndAddByUpdate(originRoles, dto.Roles, (ids) => dbContext.Update(u => ids.Contains(u.RoleId) && u.UserId == user.Id && u.Status.Equals(Constants.VALID), () => new SysUserRole { Status = Constants.INVALID }) > 0,
+                       (id) => new SysUserRole { UserId = user.Id, RoleId = id });
+
                 }
             }
             catch (Exception ex)
             {
-
-            }
-            finally
-            {
-                dbContext.ResetCommitStatus();
+                throw new ServiceException(ex.Message, ex);
             }
             return updateable;
         }
@@ -126,8 +117,61 @@ namespace Frameset.WebMvc.Services.User.Impl
             dbContext.SaveEntity(sysUser);
             return true;
         }
-        public bool AuditUser(long userId, int userState)
+        public bool CreateEmployeeAndUser(UserApply apply)
         {
+            if (apply.ApplyType != Convert.ToInt32(WebConstants.ACCOUNT_TYPE.EMPLOYEE))
+            {
+                throw new ServiceException("apply not employee");
+            }
+            int count = dbContext.Count<SysUser>(u => u.PhoneNum.Equals(apply.ContactPhone) && u.Status.Equals(Constants.VALID) && u.AccountType.Equals(Convert.ToInt32(WebConstants.ACCOUNT_TYPE.EMPLOYEE).ToString()));
+            if (count > 0)
+            {
+                throw new ServiceException($"employee with phone {apply.ContactPhone} already registered!");
+            }
+            Employee employee = new();
+            BeanUtils.CopyProperties(apply, employee, ["Id"]);
+            dbContext.SaveEntity(employee);
+
+            SysUser user = new();
+            BeanUtils.CopyProperties(apply, user);
+            user.PhoneNum = apply.ContactPhone;
+            user.EmployeeId = employee.Id;
+            SaveEntity(user);
+
+            return true;
+        }
+        public bool CreateEmployerAndUser(UserApply apply)
+        {
+            if (apply.ApplyType != Convert.ToInt32(WebConstants.ACCOUNT_TYPE.EMPLOYER))
+            {
+                throw new ServiceException("apply not employer");
+            }
+            int count = dbContext.Count<SysUser>(u => u.PhoneNum.Equals(apply.ContactPhone) && u.Status.Equals(Constants.VALID) && u.AccountType.Equals(Convert.ToInt32(WebConstants.ACCOUNT_TYPE.EMPLOYER).ToString()));
+            if (count > 0)
+            {
+                throw new ServiceException($"employee with phone {apply.ContactPhone} already registered!");
+            }
+            Employer employer = new();
+            BeanUtils.CopyProperties(apply, employer, ["Id"]);
+            dbContext.SaveEntity(employer);
+            SysUser user = new();
+            BeanUtils.CopyProperties(apply, user);
+            user.PhoneNum = apply.ContactPhone;
+            user.EmployerId = employer.Id;
+            SaveEntity(user);
+            //
+            Enterprise enterprise = new();
+            BeanUtils.CopyProperties(apply, enterprise, ["Id"]);
+            enterprise.Name = apply.EnterpriseName;
+            enterprise.OwnerId = employer.Id;
+            dbContext.SaveEntity(enterprise);
+            //
+            SysOrg topOrg = new();
+            BeanUtils.CopyProperties(enterprise, topOrg, ["Id"]);
+            topOrg.EntId = enterprise.Id;
+            topOrg.Level = 1;
+            dbContext.SaveEntity(topOrg);
+
             return true;
         }
     }

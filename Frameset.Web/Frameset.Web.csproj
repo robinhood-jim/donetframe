@@ -20,6 +20,7 @@
 	  
 	  <ProjectReference Include="..\Frameset.Common\Frameset.Common.csproj" />
 	  <ProjectReference Include="..\Frameset\Frameset.csproj" />
+	  <PackageReference Include="StackExchange.Redis" Version="2.10.1" PrivateAssets="All" />
 	  <FrameworkReference Include="Microsoft.AspNetCore.App" />
 	  
   </ItemGroup>

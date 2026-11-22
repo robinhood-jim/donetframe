@@ -114,7 +114,7 @@ namespace Frameset.Office.Util
         {
             string partName = name;
             Stream? stream = null;
-            if (partName.StartsWith("/"))
+            if (partName.StartsWith('/'))
             {
                 partName = partName.Substring(1, partName.Length - 1);
             }
@@ -160,7 +160,7 @@ namespace Frameset.Office.Util
                     string? target = reader.GetAttribute("Target");
                     string? type = reader.GetAttribute("Type");
                     // if name does not start with /, it is a relative path
-                    if (!string.IsNullOrWhiteSpace(target) && !target.StartsWith("/"))
+                    if (!string.IsNullOrWhiteSpace(target) && !target.StartsWith('/'))
                     {
                         target = xlFolder + target;
                     } // else it is an absolute path

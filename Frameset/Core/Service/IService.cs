@@ -2,6 +2,7 @@
 using Frameset.Core.Context;
 using Frameset.Core.Dao;
 using Frameset.Core.Dao.Utils;
+using Frameset.Core.Linq;
 using Frameset.Core.Model;
 using Frameset.Core.Query;
 using Frameset.Core.Query.Dto;
@@ -9,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
-using System.Linq;
 using System.Threading;
 
 namespace Frameset.Core.Service
@@ -31,11 +31,24 @@ namespace Frameset.Core.Service
         int ExecuteMapper(string nameSpace, string queryId, object queryObject);
         PageDTO<O> QueryPage<O>(PageQuery query);
         PageDTO<V> QueryModelsPage(PageQuery query);
+        PageDTO<O> QueryPageLinq<O>(PageQuery query, CustomQueryable<O>? linqQuery) where O : notnull;
+        PageDTO<O> QueryPageByCondition<O>(PageQuery? query, FilterCondition condition, Func<V, O>? constructFun = null) where O : notnull;
         List<V> QueryByCondition(FilterCondition condition, PageQuery? query = null);
         List<O> QueryByCondition<O>(FilterCondition condition);
         int RemoveByFields(string fieldName, Constants.SqlOperator sqlOperator, object[] values);
         long InsertBatch(IEnumerable<V> models, CancellationToken token);
         void DoWithQuery(string sql, Dictionary<string, object> QueryParamter, Action<IDataReader> action);
+        /// <summary>
+        /// Update ManyToMany realtion table to remove and add with differences
+        /// </summary>
+        /// <typeparam name="V1">model Type</typeparam>
+        /// <typeparam name="T">id type</typeparam>
+        /// <param name="origins">origin ids </param>
+        /// <param name="news">new ids </param>
+        /// <param name="deleteFunc"> delete function </param>
+        /// <param name="constructFunc">construct new model function </param>
+        /// <returns></returns>
+        bool DeleteAndAddByUpdate<V1, T>(List<T> origins, List<T> news, Func<List<T>, bool> deleteFunc, Func<T, V1> constructFunc) where V1 : BaseEntity where T : notnull;
         void ChangeDs(string dsName);
         void RestoreDs();
         string GetDsName();
@@ -43,7 +56,7 @@ namespace Frameset.Core.Service
         void ResetCommitStatus();
         int Execute(string sql, DbParameter[] parameters);
         IAdoDao GetDao();
-        IQueryable<V> Query();
+        CustomQueryable<V> Query();
         IDbContext GetContext();
     }
 }

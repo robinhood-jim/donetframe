@@ -23,9 +23,12 @@ namespace Frameset.Core.Repo
         public static void GetQueryParam(IAdoDao dao, PageQuery query, Dictionary<string, FieldContent> fieldMap, List<DbParameter> dbParameters, StringBuilder builder)
         {
             int currentParamCount = 0;
+            List<string> columns = fieldMap.Keys.ToList();
             foreach (var item in query.Parameters)
             {
-                if (fieldMap.TryGetValue(item.Key, out FieldContent? fieldContent) && fieldContent != null && item.Value != null)
+                string key = item.Key;
+
+                if (DaoUtils.HasColumn(columns, key, out string? dbColumn) && !string.IsNullOrWhiteSpace(dbColumn) && fieldMap.TryGetValue(dbColumn, out FieldContent? fieldContent) && fieldContent != null && item.Value != null)
                 {
                     string? str = item.Value.ToString();
                     Constants.SqlOperator oper = Constants.SqlOperator.EQ;
@@ -35,21 +38,24 @@ namespace Frameset.Core.Repo
                     {
                         continue;
                     }
-                    if (str.Contains('%'))
+                    if (fieldContent.IsStringType())
                     {
-                        if (str.StartsWith('%'))
+                        if (str.Contains('%'))
                         {
-                            oper = Constants.SqlOperator.LLIKE;
+                            if (str.StartsWith('%'))
+                            {
+                                oper = Constants.SqlOperator.LLIKE;
+                            }
+                            else if (str.EndsWith('%'))
+                            {
+                                oper = Constants.SqlOperator.RLIKE;
+                            }
+                            else
+                            {
+                                oper = Constants.SqlOperator.LIKE;
+                            }
+                            values.Add(str);
                         }
-                        else if (str.EndsWith('%'))
-                        {
-                            oper = Constants.SqlOperator.RLIKE;
-                        }
-                        else
-                        {
-                            oper = Constants.SqlOperator.LIKE;
-                        }
-                        values.Add(str);
                     }
                     else if (str.Contains('|'))
                     {
@@ -253,7 +259,7 @@ namespace Frameset.Core.Repo
         {
             DbConnection connection = unitofWork.GetConnection();
             {
-                DbTransaction transaction = unitofWork.GetOrBeginTransaction();
+                DbTransaction transaction = unitofWork.BeginTransaction();
                 try
                 {
                     using DbCommand command = dao.GetDialect().GetDbCommand(connection, sql, transaction);
@@ -276,7 +282,7 @@ namespace Frameset.Core.Repo
         {
             DbConnection connection = unitofWork.GetConnection();
             {
-                DbTransaction transaction = unitofWork.GetOrBeginTransaction();
+                DbTransaction transaction = unitofWork.BeginTransaction();
                 try
                 {
                     using DbCommand command = dao.GetDialect().GetDbCommand(connection, string.Empty, transaction);

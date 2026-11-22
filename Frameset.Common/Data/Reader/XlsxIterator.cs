@@ -50,13 +50,13 @@ namespace Frameset.Common.Data.Reader
         public override bool MoveNext()
         {
             base.MoveNext();
-            enumerator ??= workBook.GetMapEnumerator(workBook.GetSheet(sheetPos), sheetProp);
+            enumerator ??= workBook.GetMapEnumerator(workBook.GetSheet(sheetPos)!, sheetProp);
             CachedValue.Clear();
             while (!enumerator.MoveNext() && sheetPos < sheetNums)
             {
                 enumerator.Dispose();
                 sheetPos++;
-                enumerator = workBook.GetMapEnumerator(workBook.GetSheet(sheetPos), sheetProp);
+                enumerator = workBook.GetMapEnumerator(workBook.GetSheet(sheetPos)!, sheetProp);
             }
             if (sheetPos < sheetNums)
             {

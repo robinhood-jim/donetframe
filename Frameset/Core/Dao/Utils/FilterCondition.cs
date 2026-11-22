@@ -294,7 +294,7 @@ namespace Frameset.Core.Dao.Utils
                 {
                     string? str = value.ToString();
                     Trace.Assert(!string.IsNullOrWhiteSpace(str));
-                    Trace.Assert(str.Contains(","));
+                    Trace.Assert(str.Contains(','));
                     List<object> values = str.Split(',').Select(x => ConvertUtil.ParseByType(content.ParamType, x)).ToList();
                     AddFilter(fieldName, sqlOperator, values.ToArray());
                 }

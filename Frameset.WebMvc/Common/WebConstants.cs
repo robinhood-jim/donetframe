@@ -48,5 +48,10 @@
             ASSING = 1,
             DENIED = 2
         }
+        public enum APPLY_TYPE
+        {
+            NORMAL = 1,
+            ENTERPRISE = 2,
+        }
     }
 }

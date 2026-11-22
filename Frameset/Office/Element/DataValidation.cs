@@ -11,7 +11,7 @@ namespace Frameset.Office.Element
         private bool allowBlank = true;
         private bool showInputMessage = true;
         private bool showErrorMessage = true;
-        private IList<Formula> formulas = new List<Formula>();
+        private List<Formula> formulas = [];
         private string sqref;
         public DataValidation(string type, string sqref, IList<string> formulas)
         {

@@ -77,7 +77,7 @@ namespace Frameset.Office.Core
                 {
                     if (reader.NodeType == XmlNodeType.CDATA || reader.NodeType == XmlNodeType.Text || reader.NodeType == XmlNodeType.Whitespace)
                     {
-                        builder.Append(reader.Value.ToString());
+                        builder.Append(reader.Value);
                     }
                     if (reader.NodeType == XmlNodeType.EndElement && reader.LocalName.Equals(eleName))
                     {

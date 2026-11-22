@@ -2,6 +2,7 @@
 using Frameset.Core.Common;
 using Frameset.Core.Dao;
 using Frameset.Core.Dao.Utils;
+using Frameset.Core.Linq;
 using Frameset.Core.Model;
 using Frameset.Core.Query;
 using Frameset.Core.Query.Dto;
@@ -9,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
-using System.Linq;
 using System.Linq.Expressions;
 using System.Threading;
 
@@ -26,20 +26,19 @@ namespace Frameset.Core.Context
         bool SaveEntity<V>(V entity) where V : BaseEntity;
         int SaveEntities<V>(List<V> entities) where V : BaseEntity;
 
-        bool UpdateEntity<V, P>(V entity) where V : BaseEntity where P : notnull
-        {
-            throw new NotImplementedException();
-        }
+        bool UpdateEntity<V, P>(V entity) where V : BaseEntity where P : notnull;
+
 
         int RemoveEntity<V, P>(List<P> pks) where V : BaseEntity where P : notnull;
 
-        int RemoveLogic<V, P>(List<P> pks, string logicColumn, int status) where V : BaseEntity where P : notnull;
+        //int RemoveLogic<V, P>(List<P> pks, string logicColumn, int status) where V : BaseEntity where P : notnull;
 
         V GetById<V, P>(P pk, bool ignoreLogic = false) where V : BaseEntity where P : notnull;
         List<Dictionary<string, object>> QueryBySql(string sql, object[] values);
 
         List<V> QueryModelsByField<V>(string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null) where V : BaseEntity;
-
+        int QueryByInt(string sql, List<DbParameter>? dbParameters = null);
+        long QueryByLong(string sql, List<DbParameter>? dbParameters = null);
         List<dynamic> QueryMapper(string nameSpace, string queryId, object queryObject, List<string>? inputParameters = null);
         int ExecuteMapper(string nameSpace, string exeId, object input);
         int Execute(string sql, DbParameter[] parameters);
@@ -48,13 +47,14 @@ namespace Frameset.Core.Context
         long InsertBatch<V>(IEnumerable<V> models, CancellationToken token) where V : BaseEntity;
 
         PageDTO<V> QueryModelsPage<V>(PageQuery query) where V : BaseEntity;
-
+        PageDTO<V> QueryPageByCondition<V>(PageQuery? query, FilterCondition condition) where V : BaseEntity;
+        PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V>? linqQuery) where V : notnull;
         void ChangeDs(string dsName);
         void RestoreDs();
         string GetDsName();
         List<V> QueryByCondition<V>(FilterCondition condition, PageQuery? query = null) where V : BaseEntity;
         List<O> QueryByCondition<V, O>(FilterCondition condition) where V : BaseEntity;
-
+        List<BaseEntity> QueryModelsByFieldSimple(Type entityType, string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null);
         List<O> QueryByFields<V, O>(QueryParameter queryParams) where V : BaseEntity;
         bool ExecuteOperation(Action<IAdoDao, DbCommand> action);
         List<O> QueryByNamedParameter<O>(string sql, Dictionary<string, object> nameParamter);
@@ -69,7 +69,7 @@ namespace Frameset.Core.Context
         void ManyToOne(Type subType, string fieldName, Type parentType);
         void OneToMany(Type parentType, Type subType, string fieldName, string relationColumn, CascadeType cascadeType = CascadeType.DETACH);
         IAdoDao GetDao();
-        IQueryable<T> Query<T>() where T : BaseEntity;
+        CustomQueryable<T> Query<T>() where T : BaseEntity;
         /// <summary>
         /// Single Table Update
         /// </summary>
@@ -92,5 +92,6 @@ namespace Frameset.Core.Context
         /// <param name="conditions"></param>
         /// <returns></returns>
         int Count<T>(Expression<Func<T, bool>> conditions) where T : BaseEntity;
+        int DeleteLogic<T>(Expression<Func<T, bool>> condititions, string logicColumn = "Status") where T : BaseEntity;
     }
 }

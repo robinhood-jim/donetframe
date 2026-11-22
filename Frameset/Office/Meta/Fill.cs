@@ -42,7 +42,7 @@ namespace Frameset.Office.Meta
             w.Append("<fill><patternFill patternType=\"").Append(patternType).Append("\"");
             if (indexed != null)
             {
-                w.Append("><").Append(fg ? "fg" : "bg").Append("Color indexed=\"").Append(Convert.ToString(indexed)).Append("\"/></patternFill>");
+                w.Append("><").Append(fg ? "fg" : "bg").Append("Color indexed=\"").Append(Convert.ToString(indexed)!).Append("\"/></patternFill>");
             }
             else
             {

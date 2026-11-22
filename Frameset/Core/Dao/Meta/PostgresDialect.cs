@@ -166,11 +166,11 @@ namespace Frameset.Core.Dao.Meta
             {
                 if (!content.IfIncrement)
                 {
-                    fieldBuilder.Append(content.FieldName).Append(",");
+                    fieldBuilder.Append(content.FieldName).Append(',');
                 }
             }
             fieldBuilder.Remove(fieldBuilder.Length - 1, 1);
-            builder.Append("(").Append(fieldBuilder).Append(")  FROM STDIN BINARY");
+            builder.Append('(').Append(fieldBuilder).Append(")  FROM STDIN BINARY");
             return builder.ToString();
         }
         internal string GenerateCopySql(string tableName, List<DataSetColumnMeta> metas)
@@ -183,11 +183,11 @@ namespace Frameset.Core.Dao.Meta
             {
                 if (!content.Increment)
                 {
-                    fieldBuilder.Append(content.ColumnCode).Append(",");
+                    fieldBuilder.Append(content.ColumnCode).Append(',');
                 }
             }
             fieldBuilder.Remove(fieldBuilder.Length - 1, 1);
-            builder.Append("(").Append(fieldBuilder).Append(")  FROM STDIN (FORMAT BINARY)");
+            builder.Append('(').Append(fieldBuilder).Append(")  FROM STDIN (FORMAT BINARY)");
             return builder.ToString();
         }
         internal void FillValue(NpgsqlBinaryImporter writer, object value, Constants.MetaType metaType)

@@ -1,6 +1,5 @@
 ﻿using Frameset.Core.Annotation;
 using Frameset.Core.Common;
-using Frameset.Core.Context;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
 using Frameset.Core.Linq;
@@ -13,7 +12,6 @@ using Frameset.WebMvc.Dto;
 using Frameset.WebMvc.QueryDto;
 using Frameset.WebMvc.Vo;
 using Microsoft.IdentityModel.Tokens;
-using System.Data.Common;
 using System.Diagnostics;
 
 namespace Frameset.WebMvc.Services.Org.Impl
@@ -23,39 +21,43 @@ namespace Frameset.WebMvc.Services.Org.Impl
     {
         [AutoInject]
         private IRegionService regionService = null!;
+        [AutoInject]
+        private ISecurityUtils securityUtils = null!;
+
         public List<SysOrgVO> QueryOrg(SysOrgDto dto)
         {
-
+            CheckPermission();
             Dictionary<long, List<SysOrgVO>> pidDict = GetSubDict();
             if (pidDict.TryGetValue(0, out List<SysOrgVO>? topList))
             {
                 foreach (SysOrgVO vo in topList)
                 {
-                    RecrusiveDown(pidDict, vo);
+                    RecursiveDown(pidDict, vo);
                 }
                 return topList;
             }
             throw new WebException("you have not any org tree");
         }
-        private void RecrusiveDown(Dictionary<long, List<SysOrgVO>> dict, SysOrgVO current)
+        private void RecursiveDown(Dictionary<long, List<SysOrgVO>> dict, SysOrgVO current)
         {
             if (dict.TryGetValue(current.Id, out List<SysOrgVO> childrens))
             {
                 foreach (SysOrgVO vo in childrens)
                 {
                     current.Children.Add(vo);
-                    RecrusiveDown(dict, vo);
+                    RecursiveDown(dict, vo);
                 }
             }
         }
         public WebPageDto<SysOrgUserVO> QueryOrgUsers(SysOrgUserDto dto)
         {
+            CheckPermission();
             Trace.Assert(dto != null, "");
             Dictionary<long, List<SysOrgVO>> pidDict = GetSubDict();
             List<long> pids = [];
             GetSubIds(pidDict, dto.Pid, pids);
-            IQueryable<Employee> employees = GetDao().Query<Employee>();
-            IQueryable<SysOrgEmployee> orgEmployees = GetDao().Query<SysOrgEmployee>();
+            IQueryable<Employee> employees = dbContext.Query<Employee>();
+            IQueryable<SysOrgEmployee> orgEmployees = dbContext.Query<SysOrgEmployee>();
             IQueryable<SysOrgUserVO>? queryable = null;
             if (string.Equals(dto.SelType, Constants.VALID, StringComparison.OrdinalIgnoreCase))
             {
@@ -130,7 +132,6 @@ namespace Frameset.WebMvc.Services.Org.Impl
         }
         private Dictionary<long, List<SysOrgVO>> GetSubDict()
         {
-            ISecurityUtils securityUtils = RegServiceContext.GetBean<ISecurityUtils>();
             if (!securityUtils.IsLoginUserOrgAdmin() && !securityUtils.IsLoginUserSysAdmin())
             {
                 throw new WebException("login user is not admin!");
@@ -141,48 +142,92 @@ namespace Frameset.WebMvc.Services.Org.Impl
             return sysOrgs.GroupBy(x => x.Pid).ToDictionary(x => x.Key, x => x.ToList());
         }
 
-        public int JoinOrg(HttpContext context, long orgId, List<long> userIds)
+        public int JoinOrg(HttpContext context, long orgId, List<long> employeeIds)
         {
-            ISecurityUtils securityUtils = RegServiceContext.GetBean<ISecurityUtils>();
-            Trace.Assert(IsLoginUserOrgAdmin(context, securityUtils, orgId) || securityUtils.IsLoginUserSysAdmin() || IsLoginUserOrgOwner(context, securityUtils, orgId), "");
-            List<DbParameter> dbParameters = new();
-            dbParameters.Add(GetDao().GetDialect().WrapParameter("ids", userIds));
-
-            string executeSql = "select count(1) from t_sys_user_info where id in (@ids) and user_status='1'";
-            int count = Execute(executeSql, dbParameters.ToArray());
-            Trace.Assert(!userIds.IsNullOrEmpty() && userIds.Count == count, "");
-
+            CheckPermission(context, orgId);
+            List<SysUser> users = dbContext.Query<SysUser>().Where(u => employeeIds.Contains(u.EmployeeId) && u.Status.Equals(Constants.VALID)).ToList();
+            Trace.Assert(!employeeIds.IsNullOrEmpty() && employeeIds.Count == users.Count, "");
+            List<long> uids = users.Select(x => x.Id).ToList();
             List<SysUserOrg> userOrgs = [];
-            for (int i = 0; i < userIds.Count; i++)
+            List<SysOrgEmployee> sysOrgEmployees = [];
+            try
             {
-                SysUserOrg sysUserOrg = new SysUserOrg()
+                dbContext.SetAutoCommit(false);
+                for (int i = 0; i < uids.Count; i++)
                 {
-                    OrgId = orgId,
-                    UserId = userIds[i]
-                };
-                userOrgs.Add(sysUserOrg);
+                    SysUserOrg sysUserOrg = new SysUserOrg()
+                    {
+                        OrgId = orgId,
+                        UserId = uids[i]
+                    };
+                    userOrgs.Add(sysUserOrg);
+                }
+                dbContext.SaveEntities(userOrgs);
+                for (int i = 0; i < employeeIds.Count; i++)
+                {
+                    SysOrgEmployee sysOrgEmployee = new()
+                    {
+                        OrgId = orgId,
+                        EmpId = employeeIds[i]
+                    };
+                    sysOrgEmployees.Add(sysOrgEmployee);
+                }
+                dbContext.SaveEntities<SysOrgEmployee>(sysOrgEmployees);
+                dbContext.SaveChanges();
+                return 1;
             }
-            return dbContext.SaveEntities(userOrgs);
-
+            catch (Exception ex)
+            {
+                throw new ServiceException(ex.Message, ex);
+            }
+            finally
+            {
+                dbContext.ResetCommitStatus();
+            }
         }
-        public int RemoveFromOrg(HttpContext context, long orgId, List<long> userIds)
+        public int RemoveFromOrg(HttpContext context, long orgId, List<long> employeeIds)
         {
-            ISecurityUtils securityUtils = RegServiceContext.GetBean<ISecurityUtils>();
-            Trace.Assert(IsLoginUserOrgAdmin(context, securityUtils, orgId) || securityUtils.IsLoginUserSysAdmin() || IsLoginUserOrgOwner(context, securityUtils, orgId), "");
-            List<DbParameter> dbParameters = new();
-            dbParameters.Add(GetDao().GetDialect().WrapParameter("ids", userIds));
-            string executeSql = "select count(1) from t_sys_user_info where id in (@ids) and user_status='1'";
-            int count = Execute(executeSql, dbParameters.ToArray());
-            Trace.Assert(!userIds.IsNullOrEmpty() && userIds.Count == count, "");
+            CheckPermission(context, orgId);
+            List<SysUser> users = dbContext.Query<SysUser>().Where(u => employeeIds.Contains(u.EmployeeId) && u.Status.Equals(Constants.VALID)).ToList();
+            Trace.Assert(!employeeIds.IsNullOrEmpty() && employeeIds.Count == users.Count, "");
             TenantInfo info = GetTenantInfoByOrg(orgId);
-            return dbContext.Update<SysUserOrg>(u => userIds.Contains(u.UserId) && u.OrgId == orgId && u.Status.Equals(Constants.VALID), () => new SysUserOrg { Status = Constants.INVALID });
-
+            List<long> userIds = users.Select(x => x.Id).ToList();
+            try
+            {
+                dbContext.SetAutoCommit(false);
+                dbContext.Update<SysUserOrg>(u => userIds.Contains(u.UserId) && u.OrgId == orgId && u.Status.Equals(Constants.VALID), () => new SysUserOrg { Status = Constants.INVALID });
+                dbContext.Update<SysOrgEmployee>(u => employeeIds.Contains(u.EmpId) && u.Status.Equals(Constants.VALID), () => new SysOrgEmployee { Status = Constants.INVALID });
+                dbContext.SaveChanges();
+                return 1;
+            }
+            catch (Exception ex)
+            {
+                throw new ServiceException(ex.Message, ex);
+            }
+            finally
+            {
+                dbContext.ResetCommitStatus();
+            }
         }
         public bool AssignAdmin(long orgId, long adminUserId)
         {
             return true;
         }
-        public bool IsLoginUserOrgAdmin(HttpContext context, ISecurityUtils securityUtils, long orgId)
+        public void CheckPermission(HttpContext context, long orgId)
+        {
+            if (!IsLoginUserOrgAdmin(context, orgId) && !securityUtils.IsLoginUserSysAdmin() && !IsLoginUserOrgOwner(context, orgId))
+            {
+                throw new OperationNotAllowedException("you have no right to access");
+            }
+        }
+        public void CheckPermission()
+        {
+            if (!securityUtils.IsLoginUserOrgAdmin() && !securityUtils.IsLoginUserSysAdmin())
+            {
+                throw new OperationNotAllowedException("you have no right to access");
+            }
+        }
+        public bool IsLoginUserOrgAdmin(HttpContext context, long orgId)
         {
             if (securityUtils.IsLoginUserOrgAdmin())
             {
@@ -199,7 +244,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
             }
             return false;
         }
-        public bool IsLoginUserOrgOwner(HttpContext context, ISecurityUtils securityUtils, long orgId)
+        public bool IsLoginUserOrgOwner(HttpContext context, long orgId)
         {
             string? userId = securityUtils.GetLoginUser();
             Trace.Assert(!string.IsNullOrWhiteSpace(userId), "");

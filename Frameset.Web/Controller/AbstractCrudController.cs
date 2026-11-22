@@ -111,7 +111,7 @@ namespace Frameset.Web.Controller
                 {
                     if (paramMap.TryGetValue(entry.Key, out MethodParam? param))
                     {
-                        param?.Setter(retObj,  ConvertUtil.ParseByType(param.ParamType, entry.Value));
+                        param?.Setter(retObj, ConvertUtil.ParseByType(param.ParamType, entry.Value));
                         retObj.AddDirtys(entry.Key);
                     }
                 }

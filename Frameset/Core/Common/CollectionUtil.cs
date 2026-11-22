@@ -1,6 +1,7 @@
 ﻿using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace Frameset.Core.Common
 {
@@ -11,7 +12,7 @@ namespace Frameset.Core.Common
     }
     public static class DictionaryUtils
     {
-        public static void RemoveIf<K, V>(Dictionary<K, V> dict, V value) where K : notnull where V : notnull
+        public static void RemoveIf<K, V>(this IDictionary<K, V> dict, V value) where K : notnull where V : notnull
         {
             if (!dict.IsNullOrEmpty())
             {
@@ -34,7 +35,25 @@ namespace Frameset.Core.Common
             }
             return false;
         }
-
+        /// <summary>
+        /// Extend ConcurrentHashMap GetOrAdd
+        /// </summary>
+        /// <typeparam name="TKey"></typeparam>
+        /// <typeparam name="TVal"></typeparam>
+        /// <param name="dict"></param>
+        /// <param name="key"></param>
+        /// <param name="func"></param>
+        /// <returns></returns>
+        public static TVal GetOrAdd<TKey, TVal>(this IDictionary<TKey, TVal> dict, TKey key, Func<TKey, TVal> func)
+        {
+            if (!dict.TryGetValue(key, out TVal? value))
+            {
+                value = func.Invoke(key);
+                Trace.Assert(value != null);
+                dict.TryAdd(key, value);
+            }
+            return value!;
+        }
 
     }
 }
