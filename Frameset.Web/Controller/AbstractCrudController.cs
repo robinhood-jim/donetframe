@@ -71,14 +71,7 @@ namespace Frameset.Web.Controller
         protected JsonResult GetEntity(P id)
         {
             V vo = dbContext.GetById<V, P>(id);
-            if (vo != null)
-            {
-                return OutputMsg(vo);
-            }
-            else
-            {
-                return OutputErrMsg("id not found!");
-            }
+            return OutputMsg(vo);
         }
         protected JsonResult RemoveEntity(P id)
         {
@@ -89,10 +82,8 @@ namespace Frameset.Web.Controller
                 {
                     return OutputMsg("success");
                 }
-                else
-                {
-                    return OutputErrMsg("failed");
-                }
+
+                return OutputErrMsg("failed");
             }
             catch (Exception ex)
             {

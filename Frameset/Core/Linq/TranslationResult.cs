@@ -7,11 +7,11 @@ namespace Frameset.Core.Linq
     {
         public string CommandText { get; internal set; } = string.Empty;
         public List<DbParameter> Parameters { get; internal set; } = [];
-        public long SkipRows
+        public int SkipRows
         {
             get; internal set;
         } = 0;
-        public long PageSize
+        public int PageSize
         {
             get; internal set;
         } = 10;

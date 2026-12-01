@@ -155,6 +155,10 @@ namespace Frameset.Core.Dao.Utils
         {
             return new SingleFilterConditionBuilder(typeof(T));
         }
+        public static SingleFilterConditionBuilder NewBuilder(Type entityType)
+        {
+            return new SingleFilterConditionBuilder(entityType);
+        }
         public SingleFilterConditionBuilder AddEq(string columnName, object value)
         {
             fieldMap.TryGetValue(columnName, out FieldContent? content);

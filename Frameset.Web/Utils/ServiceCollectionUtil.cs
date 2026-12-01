@@ -56,7 +56,7 @@ namespace Frameset.Web.Utils
         /// </summary>
         /// <param name="services"></param>
         /// <param name="configYaml"></param>
-        public static ProjectConfiguration UsingConfiguration(this IServiceCollection services, string? configYaml = null)
+        public static ProjectConfiguration UsingConfiguration(this IServiceCollection services, string configYaml = "classpath:config.yml")
         {
             ProjectConfiguration configuration = new(configYaml);
             configuration.DoInit();
@@ -64,7 +64,7 @@ namespace Frameset.Web.Utils
             return configuration;
         }
 
-        public static ProjectConfiguration UsingConfiguration(this IServiceCollection services, string? configYaml,
+        public static ProjectConfiguration UsingConfiguration(this IServiceCollection services, string configYaml,
             Func<string, AbstractSqlDialect> proxyFunc)
         {
             ProjectConfiguration configuration = new(configYaml, proxyFunc);

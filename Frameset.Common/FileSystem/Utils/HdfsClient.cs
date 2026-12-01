@@ -148,7 +148,7 @@ namespace Frameset.Common.FileSystem.utils
             HttpResponseMessage message = await client.GetAsync(requestUrl);
             message.EnsureSuccessStatusCode();
             Dictionary<string, object>? valueMap = await JsonSerializer.DeserializeAsync<Dictionary<string, object>>(await message.Content.ReadAsStreamAsync());
-            return valueMap["ContentSummary"] as Dictionary<string, object>;
+            return valueMap!["ContentSummary"] as Dictionary<string, object>;
         }
         public async Task<bool> IsDirectory(string path)
         {
@@ -238,7 +238,7 @@ namespace Frameset.Common.FileSystem.utils
             (dictMap["FileStatuses"] as Dictionary<string, object>)?.TryGetValue("FileStatus", out list);
             if (list != null)
             {
-                return list as List<Dictionary<string, object>>;
+                return (list as List<Dictionary<string, object>>)!;
             }
             else
             {

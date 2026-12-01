@@ -4,6 +4,7 @@
     {
         bool IsLogin();
         string? GetLoginUser();
+        string GetLoginUserChecked();
         List<string> GetUserPermissions();
         bool IsLoginUserSysAdmin();
         bool IsLoginUserOrgAdmin();

@@ -1,4 +1,6 @@
-﻿namespace Frameset.Common.Annotation
+﻿using System;
+
+namespace Frameset.Core.Annotation
 {
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
     public class ServerlessFuncAttribute : Attribute

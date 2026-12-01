@@ -1,4 +1,6 @@
-﻿namespace Frameset.Common.Annotation
+﻿using System;
+
+namespace Frameset.Core.Annotation
 {
     [AttributeUsage(AttributeTargets.Parameter | AttributeTargets.GenericParameter, AllowMultiple = false)]
     public class ServerlessParameterAttribute : Attribute

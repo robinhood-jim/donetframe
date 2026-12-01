@@ -29,7 +29,7 @@ namespace Frameset.Core.Context
         private static readonly Dictionary<Type, Type> interfaceTargetMap = [];
         //Auto Wired Type Exists
         private static readonly Dictionary<Type, int> wiredTypeMap = [];
-        private static IServiceProvider _provider = null!;
+        private static IServiceProvider? _provider = null;
         private static IServiceCollection? _collections = null;
         private static readonly MethodInfo GetRequiredServiceMethod = typeof(ServiceProviderServiceExtensions).GetMethod(
            nameof(ServiceProviderServiceExtensions.GetRequiredService), new[] { typeof(IServiceProvider), typeof(Type) })!;
@@ -74,10 +74,7 @@ namespace Frameset.Core.Context
             {
                 registerMap.TryAdd(baseInterface, valueObj);
                 targetTypeMap.TryAdd(valueObj.GetType(), valueObj);
-                if (lifetime == ServiceLifetime.Singleton)
-                {
-                    _collections?.AddSingleton(baseInterface, valueObj);
-                }
+                _collections?.AddSingleton(baseInterface, valueObj);
             }
             lifeTimeMap.TryAdd(baseInterface, lifetime);
         }
@@ -129,7 +126,7 @@ namespace Frameset.Core.Context
 
             if (retObj != null)
             {
-                if (interfaceType.IsAssignableFrom(retObj.GetType()))
+                if (interfaceType.IsInstanceOfType(retObj))
                 {
                     return retObj;
                 }
@@ -188,7 +185,7 @@ namespace Frameset.Core.Context
                 {
                     interfaces.ToList().ForEach(i =>
                     {
-                        if (type.Equals(typeof(ServiceAttribute)))
+                        if (type == typeof(ServiceAttribute))
                         {
                             ScanService(attribute, i, impl);
                         }
@@ -234,7 +231,7 @@ namespace Frameset.Core.Context
             {
                 throw new OperationFailedException("dependency cycle exists");
             }
-            object? obj = _provider != null ? _provider.GetService(baseType) : null;
+            object? obj = _provider?.GetService(baseType);
             if (obj != null)
             {
                 return obj;

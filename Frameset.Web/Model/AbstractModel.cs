@@ -22,6 +22,7 @@ namespace Frameset.Web.Model
         {
             get; set;
         }
+        [MappingField(DataType = Constants.MetaType.CHAR)]
         [LogicColumn]
         public string Status
         {

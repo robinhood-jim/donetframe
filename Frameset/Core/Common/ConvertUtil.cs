@@ -27,7 +27,7 @@ namespace Frameset.Core.Common
             Trace.Assert(input != null, "must not be null!");
             if (input.GetType() == typeof(JsonElement))
             {
-                source = ((JsonElement)input).ToString();
+                source = ((JsonElement)input).GetRawText();
             }
             if (source == null)
             {
@@ -68,7 +68,7 @@ namespace Frameset.Core.Common
                             retVal = Convert.ToDouble(source);
                             break;
                         case TypeCode.Decimal:
-                            retVal = Convert.ToDouble(source);
+                            retVal = Convert.ToDecimal(source);
                             break;
                         case TypeCode.DateTime:
                             DateTime? time = ParseDateTime(source);

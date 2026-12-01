@@ -42,7 +42,7 @@ namespace Frameset.Web.Utils
                 {
                     cachedObj = RegServiceContext.GetBean<T>();
                 }
-                return (T)cachedObj;
+                return (T)cachedObj!;
             }
         }
         private static void AutoWireInject(IServiceProvider serviceProvider)

@@ -167,20 +167,13 @@ namespace Frameset.Core.Dao.Utils
                             builder.Getter(ReflectionUtils.GetGetter(entityType, propName)).Setter(ReflectionUtils.GetSetter(entityType, propName));
                             fields.Add(builder.Build());
                         }
-                        else if (!entityContent.IfExplicit)
-                        {
-                            builder.Getter(ReflectionUtils.GetGetter(entityType, propName)).Setter(ReflectionUtils.GetSetter(entityType, propName));
-                            builder.PropertyName(propName).DataType(dataType).FieldName(Core.Utils.StringUtils.CamelCaseLowConvert(propName)).DataType(Constants.MetaTypeOfType(prop.PropertyType));
-                            fields.Add(builder.Build());
-                        }
                     }
-                    else if (!entityContent.IfExplicit)
+                    if (!builder.Acceptable() && !entityContent.IfExplicit)
                     {
                         builder.Getter(ReflectionUtils.GetGetter(entityType, propName)).Setter(ReflectionUtils.GetSetter(entityType, propName));
                         builder.PropertyName(propName).DataType(dataType).FieldName(Core.Utils.StringUtils.CamelCaseLowConvert(propName)).DataType(Constants.MetaTypeOfType(prop.PropertyType));
                         fields.Add(builder.Build());
                     }
-
                 }
 
                 if (!fields.IsNullOrEmpty())

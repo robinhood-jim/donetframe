@@ -300,15 +300,15 @@ namespace Frameset.Core.Dao.Meta
             }
             return builder.ToString();
         }
-        internal Tuple<long, long> GetStartEndRecord(PageQuery pageQuery)
+        internal Tuple<int, int> GetStartEndRecord(PageQuery pageQuery)
         {
-            long currentPage = pageQuery.CurrentPage - 1;
+            int currentPage = pageQuery.CurrentPage - 1;
             if (currentPage < 0)
             {
                 currentPage = 0;
             }
-            long nBegin = currentPage * pageQuery.PageSize;
-            long tonums = nBegin + pageQuery.PageSize;
+            int nBegin = currentPage * pageQuery.PageSize;
+            int tonums = nBegin + pageQuery.PageSize;
             if (pageQuery.Total != 0 && pageQuery.Total < tonums)
             {
                 tonums = pageQuery.Total;

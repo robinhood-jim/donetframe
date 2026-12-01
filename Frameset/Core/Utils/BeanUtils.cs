@@ -136,7 +136,7 @@ namespace Frameset.Core.Utils
             {
                 ClassContent content = typeProperties.GetOrAdd(targetObj.GetType(), GetTypeExpression);
                 List<string> keys = content.Getters.Keys.ToList();
-                if (DaoUtils.HasColumn(keys,propertyName,out string? propName) && !string.IsNullOrWhiteSpace(propName) && content.Setters.TryGetValue(propName, out Action<object, object?>? setter) && content.MemberType.TryGetValue(propName, out Type? mType))
+                if (DaoUtils.HasColumn(keys, propertyName, out string? propName) && !string.IsNullOrWhiteSpace(propName) && content.Setters.TryGetValue(propName, out Action<object, object?>? setter) && content.MemberType.TryGetValue(propName, out Type? mType))
                 {
                     setter(targetObj, ConvertUtil.ParseByType(mType, input));
                 }

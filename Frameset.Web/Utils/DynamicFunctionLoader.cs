@@ -1,4 +1,4 @@
-﻿using Frameset.Common.Annotation;
+﻿using Frameset.Core.Annotation;
 using Frameset.Core.Common;
 using Frameset.Core.Utils;
 using Microsoft.AspNetCore.Http;
@@ -261,7 +261,7 @@ namespace Frameset.Web.Utils
                                 {
                                     ServerlessParameter serverlessParameter = new ServerlessParameter
                                     {
-                                        ParameterName = parameter.Name,
+                                        ParameterName = parameter.Name!,
                                         TargetType = parameter.ParameterType
                                     };
                                     serverlessParameters.Add(serverlessParameter);

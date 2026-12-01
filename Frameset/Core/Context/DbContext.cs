@@ -17,6 +17,7 @@ using Serilog.Events;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Linq;
@@ -35,10 +36,7 @@ namespace Frameset.Core.Context
             ContextName = defaultDs;
             if (autoScan)
             {
-                List<Type> types = ClassUtils.ScanTypesWithAttribute(typeof(MappingEntityAttribute), (t) =>
-                {
-                    return (t.GetCustomAttributes(typeof(MappingEntityAttribute), false).Length > 0 && (t.GetCustomAttribute(typeof(MappingEntityAttribute)) as MappingEntityAttribute)!.DsName.Equals(ContextName)) || t.GetCustomAttributes(typeof(TableAttribute), false).Length > 0;
-                });
+                List<Type> types = ClassUtils.ScanTypesWithAttribute(typeof(MappingEntityAttribute), (t) => (t.GetCustomAttributes(typeof(MappingEntityAttribute), false).Length > 0 && (t.GetCustomAttribute(typeof(MappingEntityAttribute)) as MappingEntityAttribute)!.DsName.Equals(ContextName)) || t.GetCustomAttributes(typeof(TableAttribute), false).Length > 0);
                 CrudUtils.RegisterExists(this, types.ToArray());
             }
             dao = DAOFactory.GetAdoDao(defaultDs);
@@ -181,40 +179,6 @@ namespace Frameset.Core.Context
             GetCurrentUpdateEntry().Delete<V, P>([.. pkList.Cast<P>()]);
             return pkList.Count;
         }
-        /*public override int RemoveLogic<V, P>(List<P> pks, string logicColumn, int status)
-        {
-            Type entityType = typeof(V);
-            CheckTypeExists(entityType);
-            _entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple);
-            if (!_entityPkMap.TryGetValue(typeof(V), out FieldContent? pkColumn))
-            {
-                throw new BaseSqlException("pk column not found in Model " + typeof(V).Name);
-            }
-            Trace.Assert(tuple != null);
-            if (!pks.IsNullOrEmpty())
-            {
-                StringBuilder builder = new StringBuilder("update ").Append(SqlUtils.GetTableWithSchema(tuple.Item1)).Append(" set ").Append(logicColumn).Append('=').Append(status).Append(" where ").Append(pkColumn.FieldName).Append(" in (");
-
-                StringBuilder idsBuilder = new();
-                DbParameter[] parameters = new DbParameter[pks.Count];
-                for (int i = 0; i < pks.Count; i++)
-                {
-                    string paramName = "@" + (i + 1).ToString();
-                    idsBuilder.Append(paramName).Append(',');
-                    parameters[i] = GetDao().GetDialect().WrapParameter(i + 1, pks[i]);
-                }
-                string removeSql = builder.Append(idsBuilder.ToString().AsSpan(0, idsBuilder.Length - 1)).ToString();
-                if (IsAutoCommit())
-                {
-                    V obj = Activator.CreateInstance<V>();
-                    return RepositoryHelper.ExecuteInTransaction(GetDao(), removeSql, obj, (command, _) => GetDao().Execute(command, removeSql, parameters));
-                }
-                GetCurrentUpdateEntry().DeleteLogic<V, P>(pks, logicColumn, status);
-                return pks.Count;
-            }
-            return -1;
-        }*/
-
         public override V GetById<V, P>(P pk, bool ignoreLogic = false)
         {
             Type entityType = typeof(V);
@@ -277,6 +241,19 @@ namespace Frameset.Core.Context
                         }
                     }
                     return retList;
+                }
+            }
+        }
+        public override DataTable QueryByConditionWithTab<V>(FilterCondition condition, PageQuery? query = null)
+        {
+            Type entityType = typeof(V);
+            CheckTypeExists(entityType);
+            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
+            {
+                connection.Open();
+                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, ""))
+                {
+                    return GetDao().QueryByConditionWithTab<V>(command, condition, query);
                 }
             }
         }
@@ -352,7 +329,7 @@ namespace Frameset.Core.Context
                 using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, countSql))
                 {
 
-                    long totalCount = GetDao().QueryByLong(command, dbParameters);
+                    int totalCount = GetDao().QueryByInt(command, dbParameters);
                     command.CommandText = querySql;
                     List<V> list = GetDao().QueryModelsBySql<V>(command, dbParameters);
                     if (!list.IsNullOrEmpty() &&
@@ -444,7 +421,7 @@ namespace Frameset.Core.Context
                 unitofWork = RegServiceContext.GetBean<IUnitofWork>();
                 if (!IsAutoCommit())
                 {
-                    unitofWork?.Commit();
+                    unitofWork.Commit();
                     return;
                 }
                 throw new NotSupportedException("SaveChanges must call with not AutoCommit");
@@ -512,8 +489,6 @@ namespace Frameset.Core.Context
                 base.Dispose(isDisposed);
                 _entityMap.Clear();
                 _entityPkMap.Clear();
-                //_requestChanges.Clear();
-                //_timer?.Dispose();
                 _fieldContentMap.Clear();
                 _temporaryDsName?.Dispose();
                 _autoCommitStatus?.Dispose();

@@ -219,7 +219,7 @@ namespace Frameset.Core.Dao.Meta
         {
             if (query.PageSize != 0)
             {
-                Tuple<long, long> startEnd = GetStartEndRecord(query);
+                Tuple<int, int> startEnd = GetStartEndRecord(query);
                 StringBuilder builder = new StringBuilder(baseSql.Trim());
                 long records = startEnd.Item2 - startEnd.Item1;
                 builder.Append(" limit " + startEnd.Item1 + "," + startEnd.Item2);

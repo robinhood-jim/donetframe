@@ -373,7 +373,7 @@ namespace Frameset.Core.Repo
                     connection.Open();
                     using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, countSql))
                     {
-                        long totalCount = GetDao().QueryByLong(command, dbParameters);
+                        int totalCount = GetDao().QueryByInt(command, dbParameters);
                         command.CommandText = querySql;
                         List<V> list = GetDao().QueryModelsBySql<V>(command, dbParameters);
 
@@ -403,7 +403,7 @@ namespace Frameset.Core.Repo
                     using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, countSql))
                     {
                         ParseParameter(command, queryParameter);
-                        long totalCount = GetDao().QueryByLong(command, []);
+                        int totalCount = GetDao().QueryByInt(command, []);
                         command.CommandText = querySql;
                         List<V> list = GetDao().QueryModelsBySql<V>(command, []);
 

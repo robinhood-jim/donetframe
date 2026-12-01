@@ -11,6 +11,7 @@ namespace Frameset.Web.Model.User
         {
             get; set;
         }
+        [MappingField("notice_id")]
         public long SystemNoticeId
         {
             get; set;

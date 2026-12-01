@@ -63,7 +63,7 @@ namespace Frameset.Common.FileSystem.CloudStorage.OutputStream
             };
             request.ContentType = define.MetaData?.ContentType;
             request.Metadata.Add("content-length", Position.ToString());
-            request.Metadata.Add("content-type", define.MetaData.ContentType);
+            request.Metadata.Add("content-type", define.MetaData!.ContentType);
             request.InputStream = partMemMap[0];
 
             PutObjectResponse response = client.PutObjectAsync(request).Result;

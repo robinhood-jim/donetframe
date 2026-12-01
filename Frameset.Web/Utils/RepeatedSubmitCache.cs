@@ -2,6 +2,7 @@
 using Frameset.Core.Utils;
 using Frameset.Web.Annotation;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using StackExchange.Redis;
 using System.Text;
 
@@ -14,16 +15,23 @@ namespace Frameset.Web.Utils
         public static readonly string NUMBER = "__number";
         public static readonly string BANNIPS = "banIps";
         private readonly IDatabase _redisDb;
+        private int bannedHours = 1;
         public RepeatedSubmitCache(int dbNum = 1)
         {
             IConnectionMultiplexer redis = RegServiceContext.GetBean<IConnectionMultiplexer>();
             _redisDb = redis.GetDatabase(dbNum);
+            IConfiguration configuration = RegServiceContext.GetBean<IConfiguration>();
+            string? bannedHourStr = configuration["BannedTimeOut"];
+            if (!string.IsNullOrWhiteSpace(bannedHourStr))
+            {
+                bannedHours = Convert.ToInt32(bannedHourStr);
+            }
         }
         public async Task<(bool, string)> DoRequestPermitAsync(HttpRequest request, RepeatSubmitAttribute attribute)
         {
             string requestPath = request.Path;
             string method = request.Method;
-            string? ip = IpUtils.GetClientIpAddress(request, true);
+            string? ip = request.GetClientIpAddress(true);
             string message = string.Empty;
             if (string.IsNullOrWhiteSpace(ip))
             {
@@ -50,11 +58,10 @@ namespace Frameset.Web.Utils
                 else
                 {
                     List<HashEntry> list = new(entries);
-                    HashEntry lastAccess = list.Where(x => x.Name.Equals(LASTACCESSTS)).FirstOrDefault();
-                    HashEntry fristAccess = list.Where(x => x.Name.Equals(FIRSTACCESSTS)).FirstOrDefault();
+                    HashEntry firstAccess = list.Where(x => x.Name.Equals(FIRSTACCESSTS)).FirstOrDefault();
                     HashEntry accessNum = list.Where(x => x.Name.Equals(NUMBER)).FirstOrDefault();
                     int accessNumber = (int)accessNum.Value + 1;
-                    entries1[0] = fristAccess;
+                    entries1[0] = firstAccess;
                     entries1[1] = new HashEntry(LASTACCESSTS, currentTs);
                     entries1[2] = new HashEntry(NUMBER, accessNumber);
                 }
@@ -62,16 +69,13 @@ namespace Frameset.Web.Utils
                 await _redisDb.KeyExpireAsync(builder.ToString(), TimeSpan.FromMilliseconds(attribute.AllowInterval));
                 return (true, string.Empty);
             }
-            else
+            if (attribute.AllowAccessNum > 0 && attribute.BannIp)
             {
-                if (attribute.AllowAccessNum > 0 && attribute.BannIp)
-                {
-                    LogUtils.Warn($"ban ip {ip} for one hour!");
-                    await _redisDb.StringSetAsync(BANNIPS + '_' + ip, 1);
-                    await _redisDb.KeyExpireAsync(BANNIPS + '_' + ip, TimeSpan.FromHours(1));
-                }
-                return (false, "you access this url too frequently,please try again later!");
+                LogUtils.Warn($"ban ip {ip} for one hour!");
+                await _redisDb.StringSetAsync(BANNIPS + '_' + ip, 1);
+                await _redisDb.KeyExpireAsync(BANNIPS + '_' + ip, TimeSpan.FromHours(bannedHours));
             }
+            return (false, "you access this url too frequently,please try again later!");
         }
         private bool IsRepeated(HashEntry[] entries, RepeatSubmitAttribute attribute, long currentTs)
         {
@@ -110,7 +114,7 @@ namespace Frameset.Web.Utils
         }
         private bool IsIpBanned(string ip)
         {
-            return _redisDb.KeyExists(BANNIPS+'_'+ip);
+            return _redisDb.KeyExists(BANNIPS + '_' + ip);
         }
     }
 }

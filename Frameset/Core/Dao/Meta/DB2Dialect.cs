@@ -101,7 +101,7 @@ namespace Frameset.Core.Dao.Meta
         {
             if (query.PageSize > 0)
             {
-                Tuple<long, long> startEnds = GetStartEndRecord(query);
+                Tuple<int, int> startEnds = GetStartEndRecord(query);
                 StringBuilder pagingSelect = GetPageSqlByRowNumber(baseSql, query);
                 pagingSelect.Append("where rownum <= ").Append(startEnds.Item2).Append(" and rownum > ").Append(startEnds.Item1).Append(" with ur");
 

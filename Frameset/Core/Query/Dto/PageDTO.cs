@@ -4,30 +4,30 @@ namespace Frameset.Core.Query.Dto
 {
     public class PageDTO<V>
     {
-        public long Page { get; set; }
-        public long Limit { get; set; }
-        public long Count { get; set; }
+        public int Page { get; set; }
+        public int Limit { get; set; }
+        public int Count { get; set; }
         public string OrderField { get; set; } = null!;
-        public long Total { get; set; }
+        public int Total { get; set; }
         public List<V> Results { get; set; } = new List<V>();
 
-        public PageDTO(long total, long limit)
+        public PageDTO(int total, int limit)
         {
             Total = total;
             Limit = limit;
-            long pageSize = total / limit;
+            int pageSize = total / limit;
             if (total % limit > 0)
             {
                 pageSize++;
             }
             Count = pageSize;
         }
-        public PageDTO(long total, long limit, long page)
+        public PageDTO(int total, int limit, int page)
         {
             Total = total;
             Limit = limit;
             Page = page;
-            long pageSize = total / limit;
+            int pageSize = total / limit;
             if (total % limit > 0)
             {
                 pageSize++;
@@ -38,11 +38,11 @@ namespace Frameset.Core.Query.Dto
                 Page = Count;
             }
         }
-        public PageDTO(long total, long limit, List<V> list) : this(total, limit)
+        public PageDTO(int total, int limit, List<V> list) : this(total, limit)
         {
             Results = list;
         }
-        public PageDTO(long total, long limit, long currentPage, List<V> list) : this(total, limit, currentPage)
+        public PageDTO(int total, int limit, int currentPage, List<V> list) : this(total, limit, currentPage)
         {
             Results = list;
         }

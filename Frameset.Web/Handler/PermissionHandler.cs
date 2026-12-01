@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.IdentityModel.Tokens;
 using System.Diagnostics;
-using System.Security.Claims;
 
 namespace Frameset.Web.Handler
 {
@@ -14,7 +13,6 @@ namespace Frameset.Web.Handler
             Trace.Assert(httpContext != null, "");
             var resource = httpContext.Request.Path;
             string method = httpContext.Request.Method.ToLower();
-            var Roles = context.User.Claims.Where(c => c.Type == ClaimTypes.Role).Select(x => x.Value).ToList();
             var permissionCodes = context.User.Claims.Where(c => c.Type == "PermissionCodes");
             List<string> permissions = permissionCodes.IsNullOrEmpty() ? [] : new(permissionCodes.First().Value.Split(','));
             bool fit = true;
@@ -29,18 +27,28 @@ namespace Frameset.Web.Handler
                 {
                     fit = requirement.AllowMethods.Select(x => string.Equals(x, method, StringComparison.OrdinalIgnoreCase)).Any();
                 }
-                if (fit && !string.IsNullOrWhiteSpace(requirement.Roles) && !Roles.IsNullOrEmpty())
+                if (fit)
                 {
-                    List<string> fitRoles = new(requirement.Roles.Split(','));
-                    permit = fitRoles.Select(x => Roles.Contains(x)).Any();
-                }
-                if (fit && !permit && !string.IsNullOrWhiteSpace(requirement.Codes) && !permissions.IsNullOrEmpty())
-                {
-                    List<string> fitCodes = new(requirement.Codes.Split(','));
-                    permit = fitCodes.Select(x => permissions.Contains(x)).Any();
+                    if (!string.IsNullOrWhiteSpace(requirement.Roles))
+                    {
+                        List<string> fitRoles = new(requirement.Roles.Split(','));
+                        foreach (string role in fitRoles)
+                        {
+                            permit = context.User.IsInRole(role);
+                            if (permit)
+                            {
+                                break;
+                            }
+                        }
+                    }
+                    if (!permit && !string.IsNullOrWhiteSpace(requirement.Codes) && !permissions.IsNullOrEmpty())
+                    {
+                        List<string> fitCodes = new(requirement.Codes.Split(','));
+                        permit = fitCodes.Select(x => permissions.Contains(x)).Any();
+                    }
                 }
             }
-            if (fit && permit)
+            if (permit)
             {
                 context.Succeed(requirement);
             }

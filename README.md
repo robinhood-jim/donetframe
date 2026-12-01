@@ -93,7 +93,7 @@ The framework is published as NuGet packages. Reference them in your project:
 ## Module Architecture
 ### Core Modules
 
-🎯 Frameset (v1.2.2)
+🎯 Frameset (v1.3.2)
 
 Assembly: Frameset.Core
 
@@ -114,7 +114,7 @@ Key Features:
 
 Supported Databases: MySQL, SQL Server, Oracle, PostgreSQL, IBM DB2, SQLite
 
-🌐 Frameset.Web
+🌐 Frameset.Web (v1.3.2)
 
 ASP.NET Core web framework extension.
 
@@ -143,7 +143,7 @@ Key Features:
 
 ### Common Modules
 
-🛠️ Frameset.Common (v1.2.1)
+🛠️ Frameset.Common (v1.3.2)
 
 Assembly: Frameset.Common
 

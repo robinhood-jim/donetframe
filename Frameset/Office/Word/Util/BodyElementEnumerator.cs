@@ -16,10 +16,10 @@ namespace Frameset.Office.Word.Util
     {
         private readonly Document document;
         private readonly XMLStreamReader reader;
-        private string? paragraphId = null!;
-        private string? rsidRDefault = null!;
-        private string? rsidR = null!;
-        private string? runId = null!;
+        private string? paragraphId;
+        private string? rsidRDefault;
+        private string? rsidR;
+        private string? runId;
         private IBodyElement bodyElement = null!;
         public static readonly string NAMESPACEMAIN = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         public static readonly string NAMESPACEW14 = "http://schemas.microsoft.com/office/word/2010/wordml";
@@ -44,8 +44,8 @@ namespace Frameset.Office.Word.Util
         private void Dispose(bool disposable)
         {
             if (!disposable) return;
-            document?.Dispose();
-            reader?.Dispose();
+            document.Dispose();
+            reader.Dispose();
         }
 
         public bool MoveNext()
@@ -53,6 +53,7 @@ namespace Frameset.Office.Word.Util
             List<PictureData> pictureDatas = [];
             List<XRunElement> elements = [];
             StringBuilder builder = new StringBuilder();
+            IBodyElement? curElement = null;
             while (reader.HasNext())
             {
                 if (reader.IsStartElement("p"))
@@ -64,7 +65,7 @@ namespace Frameset.Office.Word.Util
                 }
                 if (reader.IsEndElement("p"))
                 {
-                    bodyElement = new ParagraphElement(paragraphId, rsidR, rsidRDefault, runId, elements);
+                    curElement = new ParagraphElement(paragraphId, rsidR, rsidRDefault, runId, elements);
                     reader.Next();
                     break;
                 }
@@ -114,7 +115,7 @@ namespace Frameset.Office.Word.Util
                     TableElement? tableElement = ParseTable();
                     if (tableElement != null)
                     {
-                        bodyElement = tableElement;
+                        curElement = tableElement;
                         break;
                     }
                 }
@@ -123,7 +124,12 @@ namespace Frameset.Office.Word.Util
                     reader.Next();
                 }
             }
-            return bodyElement != null;
+
+            if (curElement != null)
+            {
+                bodyElement = curElement;
+            }
+            return curElement != null;
         }
         private TableElement? ParseTable()
         {

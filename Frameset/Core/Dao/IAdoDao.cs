@@ -28,6 +28,13 @@ namespace Frameset.Core.Dao
         /// <param name="segment"></param>
         /// <returns></returns>
         bool SaveEntity(DbCommand command, BaseEntity model, InsertSegment segment);
+        /// <summary>
+        /// Save more records
+        /// </summary>
+        /// <typeparam name="V"></typeparam>
+        /// <param name="command"></param>
+        /// <param name="models"></param>
+        /// <returns></returns>
         int SaveEntities<V>(DbCommand command, List<V> models) where V : BaseEntity;
         /// <summary>
         /// Single Table Update
@@ -49,6 +56,7 @@ namespace Frameset.Core.Dao
         ISqlDialect GetDialect();
 
         int QueryByInt(DbCommand command, List<DbParameter>? parameters = null);
+        int QueryByInt(DbCommand command, string countSql, List<DbParameter>? parameters = null);
         long QueryByLong(DbCommand command, List<DbParameter>? parameters = null);
         List<Dictionary<string, object>> QueryBySql(DbCommand command, object[] objects);
         /// <summary>
@@ -95,13 +103,47 @@ namespace Frameset.Core.Dao
         List<dynamic> QueryMapper(SqlSelectSegment sqlsegment, Dictionary<string, object> paramMap, string nameSpace, DbCommand command);
         string GetCurrentSchema();
         /// <summary>
-        /// Query DataReader with Operation
+        /// Doing Action from Query DataReader 
         /// </summary>
+        /// <param name="command"></param>
         /// <param name="sql"></param>
         /// <param name="obj"></param>
+        /// <param name="action">if execute IDataReader.Reader and call function for each rows</param>
+        void DoWithQuery(DbCommand command, string sql, object[] obj, Action<IDataReader> action, bool doRead = true);
+        /// <summary>
+        /// Doing Action from Query DataReader
+        /// </summary>
+        /// <param name="command"></param>
+        /// <param name="sql"></param>
+        /// <param name="QueryParameters"></param>
         /// <param name="action"></param>
-        void DoWithQuery(string sql, object[] obj, Action<IDataReader> action);
-        void DoWithQueryNamed(string sql, Dictionary<string, object> QueryParameters, Action<IDataReader> action);
+        /// <param name="doRead">if execute IDataReader.Reader and call function for each rows</param>
+        void DoWithQueryNamed(DbCommand command, string sql, Dictionary<string, object> QueryParameters, Action<IDataReader> action, bool doRead = true);
+        /// <summary>
+        /// Query Data and Return DataTable! all data will Loaded in Memory
+        /// </summary>
+        /// <param name="command"></param>
+        /// <param name="sql"></param>
+        /// <param name="obj"></param>
+        /// <returns></returns>
+        DataTable QueryRetDataTable(DbCommand command, string sql, object[] obj);
+        /// <summary>
+        /// Query Data Named and Return DataTable! all data will Loaded in Memory
+        /// </summary>
+        /// <param name="command"></param>
+        /// <param name="sql"></param>
+        /// <param name="queryDict"></param>
+        /// <returns></returns>
+        DataTable QueryRetDataTable(DbCommand command, string sql, Dictionary<string, object> queryDict);
+        /// <summary>
+        /// Query DataReader with Operation in DataRow,Data will Cached in Memory!
+        /// </summary>
+        /// <param name="command"></param>
+        /// <param name="sql"></param>
+        /// <param name="obj"></param>
+        /// <param name="action">each DataRow process</param>
+        void DoWithQueryDataRow(DbCommand command, string sql, object[] obj, Action<DataRow> action);
+
         /// <summary>
         /// Query using FilterCondition
         /// </summary>
@@ -111,6 +153,7 @@ namespace Frameset.Core.Dao
         /// <param name="query"></param>
         /// <returns></returns>
         List<V> QueryByCondition<V>(DbCommand command, FilterCondition condition, PageQuery? query = null);
+        DataTable QueryByConditionWithTab<V>(DbCommand command, FilterCondition condition, PageQuery? query = null);
         /// <summary>
         /// Query single Table with Complex Condition( AND/OR),support new Column and GroupBy Having
         /// </summary>

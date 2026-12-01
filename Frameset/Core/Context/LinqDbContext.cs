@@ -2,7 +2,6 @@
 using Frameset.Core.Exceptions;
 using Frameset.Core.Linq;
 using Frameset.Core.Model;
-using Frameset.Core.Utils;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -23,7 +22,7 @@ namespace Frameset.Core.Context
             {
                 get; internal set;
             } = null!;
-            public Expression<Func<T>>? GenerateExpression
+            public Expression<Func<T, T>>? GenerateExpression
             {
                 get; internal set;
             }
@@ -34,7 +33,7 @@ namespace Frameset.Core.Context
             } = string.Empty;
 
         }
-        public override int Update<T>(Expression<Func<T, bool>> conditions, Expression<Func<T>> generateExpression)
+        public override int Update<T>(Expression<Func<T, bool>> conditions, Expression<Func<T, T>> generateExpression)
         {
             var expression = new EntityExpression<T>
             {
@@ -57,9 +56,7 @@ namespace Frameset.Core.Context
         {
             var entityType = typeof(T);
 
-            var ctor = entityType.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
-                .OrderBy(c => c.GetParameters().Length)
-                .FirstOrDefault();
+            var ctor = entityType.GetConstructors(BindingFlags.Public | BindingFlags.Instance).MinBy(c => c.GetParameters().Length);
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
             if (ctor != null && ctor.GetParameters().Length == 0)
@@ -73,7 +70,7 @@ namespace Frameset.Core.Context
                 ConstantExpression Value = Expression.Constant(Constants.VALID, typeof(string));
                 MemberAssignment idBinding = Expression.Bind(props[0], Value);
                 MemberInitExpression memberInit = Expression.MemberInit(construct, idBinding);
-                Expression<Func<T>> memberFunc = Expression.Lambda<Func<T>>(memberInit);
+                Expression<Func<T, T>> memberFunc = Expression.Lambda<Func<T, T>>(memberInit);
                 var expression = new EntityExpression<T>
                 {
                     Operation = Constants.UPDATE,
@@ -121,7 +118,6 @@ namespace Frameset.Core.Context
                 executeSql.Append(Constants.SQL_SELECT).Append(Constants.COUNT).Append("(*) from ").Append(tableStr).Append(" WHERE ");
                 executeSql.Append(fieldStr);
             }
-            LogUtils.Debug($"Execute {expression.Operation} Sql {executeSql}");
             if (!string.Equals(Constants.COUNT, expression.Operation, StringComparison.OrdinalIgnoreCase))
             {
                 return Execute(executeSql.ToString(), translate.Parameters.ToArray());

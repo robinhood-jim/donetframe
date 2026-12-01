@@ -46,7 +46,7 @@ namespace Frameset.Core.Reflect
             return dict;
 
         }
-        private static bool ValidateEntity(Type type)
+        public static bool ValidateEntity(this Type type)
         {
             bool isEntityDef = Attribute.IsDefined(type.Module, typeof(MappingEntityAttribute)) | Attribute.IsDefined(type.Module, typeof(TableAttribute));
             if (!isEntityDef)

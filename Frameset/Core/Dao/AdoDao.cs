@@ -23,7 +23,6 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 
-
 namespace Frameset.Core.Dao
 {
     public class AdoDao : IAdoDao
@@ -118,12 +117,17 @@ namespace Frameset.Core.Dao
         public int QueryByInt(DbCommand command, List<DbParameter>? parameters = null)
         {
             int? ret = DaoUtils.ExecuteScalarWithType<int>(command, parameters);
-            return ret != null ? ret.Value : -1;
+            return ret ?? -1;
+        }
+        public int QueryByInt(DbCommand command, string countSql, List<DbParameter>? parameters = null)
+        {
+            command.CommandText = countSql;
+            return QueryByInt(command, parameters);
         }
         public long QueryByLong(DbCommand command, List<DbParameter>? parameters = null)
         {
             long? ret = DaoUtils.ExecuteScalarWithType<long>(command, parameters);
-            return ret != null ? ret.Value : -1;
+            return ret ?? -1;
         }
         public List<V> QueryModelsBySql<V>(DbCommand command, List<DbParameter> parameters)
         {
@@ -170,6 +174,7 @@ namespace Frameset.Core.Dao
         {
             try
             {
+                command.CommandText = querySql;
                 if (parameters != null && !parameters.IsNullOrEmpty())
                 {
                     command.Parameters.Clear();
@@ -258,7 +263,7 @@ namespace Frameset.Core.Dao
             string countSql = _dataMeta.GenerateCountSql(querySql);
             command.CommandText = countSql;
             DaoUtils.AppendParameters(command, _dataMeta, query.Parameters);
-            long count = QueryByLong(command);
+            int count = QueryByInt(command);
             PageDTO<V> ret = new(count, query.PageSize, query.CurrentPage);
             string pageSql = _dataMeta.GeneratePageSql(querySql, query);
             Type retType = typeof(V);
@@ -291,17 +296,7 @@ namespace Frameset.Core.Dao
         public List<V> QueryByCondition<V>(DbCommand command, FilterCondition condition, PageQuery? query = null)
         {
             GetSqlAndParameterByCondition<V>(condition, out StringBuilder builder, out Dictionary<string, object> queryParameter);
-            string querySql = builder.ToString();
-            DaoUtils.ParseParameter(_dataMeta, command, queryParameter);
-            if (query != null)
-            {
-                querySql = GetDialect().GeneratePageSql(querySql, query);
-                string countSql = GetDialect().GenerateCountSql(querySql);
-                command.CommandText = countSql;
-                long count = QueryByLong(command);
-                query.Total = count;
-            }
-            command.CommandText = querySql;
+            using DbDataReader reader = DaoUtils.QueryRetReaderByCondition(this, command, condition, builder, queryParameter, query);
             bool ifRetMap = false;
             Dictionary<string, MethodParam>? methodMap = null;
             Type retType = typeof(V);
@@ -314,12 +309,19 @@ namespace Frameset.Core.Dao
             {
                 methodMap = AnnotationUtils.ReflectObject(retType);
             }
-            using DbDataReader reader = command.ExecuteReader();
             while (reader.Read())
             {
                 retList.Add(DaoUtils.WrapRow<V>(reader, ifRetMap, methodMap));
             }
             return retList;
+        }
+        public DataTable QueryByConditionWithTab<V>(DbCommand command, FilterCondition condition, PageQuery? query = null)
+        {
+            GetSqlAndParameterByCondition<V>(condition, out StringBuilder builder, out Dictionary<string, object> queryParameter);
+            using DbDataReader reader = DaoUtils.QueryRetReaderByCondition(this, command, condition, builder, queryParameter, query);
+            DataTable table = new DataTable();
+            table.Load(reader);
+            return table;
         }
         public List<O> QueryByFields<O>(Type entityType, DbCommand command, QueryParameter queryParams)
         {
@@ -419,29 +421,88 @@ namespace Frameset.Core.Dao
             Trace.Assert(enumerable != null);
             return enumerable.Cast<dynamic>().ToList();
         }
-        public void DoWithQuery(string sql, object[] obj, Action<IDataReader> action)
+        public void DoWithQuery(DbCommand command, string sql, object[] obj, Action<IDataReader> action, bool doRead = true)
         {
-            using DbConnection connection = _dataMeta.GetDbConnection(_connectionStr);
-            connection.Open();
-            using DbCommand command = _dataMeta.GetDbCommand(connection, sql);
+            command.CommandText = sql;
+            command.Parameters.Clear();
             DbParameter[] parameters = DaoUtils.ParseParameter(_dataMeta, obj);
             if (parameters.Length > 0)
             {
                 command.Parameters.AddRange(parameters);
             }
             using DbDataReader reader = command.ExecuteReader();
-            action.Invoke(reader);
-        }
-        public void DoWithQueryNamed(string sql, Dictionary<string, object> queryParameters, Action<IDataReader> action)
-        {
-            using DbConnection connection = _dataMeta.GetDbConnection(_connectionStr);
-            connection.Open();
-            using DbCommand command = _dataMeta.GetDbCommand(connection, sql);
-            DaoUtils.ParseParameter(_dataMeta, command, queryParameters);
-            using (DbDataReader reader = command.ExecuteReader())
+            if (doRead)
             {
-                action.Invoke(reader);
+                while (reader.Read())
+                {
+                    action.Invoke(reader);
+                }
             }
+            else
+                action.Invoke(reader);
+        }
+        public DataTable QueryRetDataTable(DbCommand command, string sql, object[] obj)
+        {
+            command.CommandText = sql;
+            command.Parameters.Clear();
+            DbParameter[] parameters = DaoUtils.ParseParameter(_dataMeta, obj);
+            if (parameters.Length > 0)
+            {
+                command.Parameters.AddRange(parameters);
+            }
+            using DbDataReader reader = command.ExecuteReader();
+            var dataTable = new DataTable();
+            //warning: Data will Cached in memory
+            dataTable.Load(reader);
+            return dataTable;
+        }
+        public DataTable QueryRetDataTable(DbCommand command, string sql, Dictionary<string, object> queryDict)
+        {
+            command.CommandText = sql;
+            command.Parameters.Clear();
+            DaoUtils.ParseParameter(_dataMeta, command, queryDict);
+            using DbDataReader reader = command.ExecuteReader();
+            var dataTable = new DataTable();
+            //warning: Data will Cached in memory
+            dataTable.Load(reader);
+            return dataTable;
+        }
+        public void DoWithQueryDataRow(DbCommand command, string sql, object[] obj, Action<DataRow> action)
+        {
+            command.CommandText = sql;
+            command.Parameters.Clear();
+            DbParameter[] parameters = DaoUtils.ParseParameter(_dataMeta, obj);
+            if (parameters.Length > 0)
+            {
+                command.Parameters.AddRange(parameters);
+            }
+            using DbDataReader reader = command.ExecuteReader();
+            using var dataTable = new DataTable();
+            //warning: Data will Cached in memory
+            dataTable.Load(reader);
+            if (dataTable.Rows.Count > 0)
+            {
+                foreach (DataRow row in dataTable.Rows)
+                {
+                    action.Invoke(row);
+                }
+            }
+        }
+        public void DoWithQueryNamed(DbCommand command, string sql, Dictionary<string, object> queryParameters, Action<IDataReader> action, bool doRead = true)
+        {
+            command.CommandText = sql;
+            command.Parameters.Clear();
+            DaoUtils.ParseParameter(_dataMeta, command, queryParameters);
+            using DbDataReader reader = command.ExecuteReader();
+            if (doRead)
+            {
+                while (reader.Read())
+                {
+                    action.Invoke(reader);
+                }
+            }
+            else
+                action.Invoke(reader);
         }
         public CustomQueryable<T> Query<T>() where T : BaseEntity
         {
@@ -557,7 +618,7 @@ namespace Frameset.Core.Dao
         }
         protected void Dispose(bool disposable)
         {
-
+            GC.SuppressFinalize(this);
         }
     }
 }

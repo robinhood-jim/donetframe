@@ -118,7 +118,7 @@ namespace Frameset.Core.Dao.Meta
             if (query.PageSize > 0)
             {
                 bool forUpdate = baseSql.ToLower().EndsWith("for update");
-                Tuple<long, long> startEnds = GetStartEndRecord(query);
+                Tuple<int, int> startEnds = GetStartEndRecord(query);
                 StringBuilder pagingSelect = new StringBuilder();
                 string rawsql = baseSql.Trim();
                 bool hasOffset = startEnds.Item1 > 0;

@@ -312,7 +312,7 @@ namespace Frameset.Core.Context
                     using (DbCommand command = dao.GetDialect().GetDbCommand(connection, countSql))
                     {
                         parameterAction.Invoke(command);
-                        long totalCount = dao.QueryByLong(command);
+                        int totalCount = dao.QueryByInt(command);
                         command.CommandText = querySql;
                         List<V>? list = [];
                         if (typeof(V).IsSubclassOf(typeof(BaseEntity)))

@@ -46,10 +46,11 @@ namespace Frameset.Core.Service
         {
             return dbContext.QueryBySql(sql, values);
         }
-        public V GetById(P id, bool ignoreLogic = false)
+        public V GetById(P id)
         {
-            return dbContext.GetById<V, P>(id, ignoreLogic);
+            return dbContext.GetById<V, P>(id);
         }
+
         public int RemoveEntity(List<P> ids)
         {
             return dbContext.RemoveEntity<V, P>(ids);
@@ -78,6 +79,10 @@ namespace Frameset.Core.Service
         {
             return dbContext.QueryByCondition<V>(condition, query);
         }
+        public DataTable QueryByConditionWithTab(FilterCondition condition, PageQuery? query = null)
+        {
+            return dbContext.QueryByConditionWithTab<V>(condition, query);
+        }
         public List<O> QueryByCondition<O>(FilterCondition condition)
         {
             return dbContext.QueryByCondition<V, O>(condition);
@@ -86,9 +91,9 @@ namespace Frameset.Core.Service
         {
             return dbContext.InsertBatch<V>(models, token);
         }
-        public void DoWithQuery(string sql, Dictionary<string, object> QueryParamter, Action<IDataReader> action)
+        public void DoWithQueryNamed(string sql, Dictionary<string, object> QueryParamter, Action<IDataReader> action)
         {
-            dbContext.DoWithQuery(sql, QueryParamter, action);
+            dbContext.DoWithQueryNamed(sql, QueryParamter, action);
         }
         public int Execute(string sql, DbParameter[] parameters)
         {
@@ -129,6 +134,10 @@ namespace Frameset.Core.Service
         public int SaveBatch(List<V> lists)
         {
             return dbContext.SaveEntities(lists);
+        }
+        public List<O> QueryByFields<O>(QueryParameter queryParameter)
+        {
+            return dbContext.QueryByFields<V,O>(queryParameter);
         }
         public PageDTO<O> QueryPageByCondition<O>(PageQuery? query, FilterCondition condition, Func<V, O>? constructFun = null) where O : notnull
         {
@@ -187,7 +196,7 @@ namespace Frameset.Core.Service
         }
         protected void PageRecords(IQueryable<V> queryable, PageQuery query)
         {
-            queryable.Skip(Convert.ToInt32((query.CurrentPage - 1) * query.PageSize)).Take(Convert.ToInt32(query.PageSize));
+            queryable.Skip((query.CurrentPage - 1) * query.PageSize).Take(query.PageSize);
         }
 
         public void Dispose()

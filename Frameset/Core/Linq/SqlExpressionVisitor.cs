@@ -37,11 +37,11 @@ namespace Frameset.Core.Linq
         protected int ParamCount = 0;
         private bool _isNegated = false;
         private bool _ignoreAlias = false;
-        protected long SkipRows
+        protected int SkipRows
         {
             get; private set;
         } = 0;
-        protected long PageSize
+        protected int PageSize
         {
             get; private set;
         } = 10;
@@ -142,7 +142,12 @@ namespace Frameset.Core.Linq
                             Dictionary<string, FieldContent> fields = EntityReflectUtils.GetFieldsMap(memberType);
                             if (fields.TryGetValue(binding.Member.Name, out FieldContent? content))
                             {
-                                _whereClause.Append($"{alias}.{content.FieldName}=");
+                                if (_ignoreAlias)
+                                {
+                                    _whereClause.Append($"{content.FieldName}=");
+                                }
+                                else
+                                    _whereClause.Append($"{alias}.{content.FieldName}=");
                                 Visit(((MemberAssignment)binding).Expression);
                                 _whereClause.Append(Constants.CHAR_POINTSEP);
 
@@ -398,13 +403,13 @@ namespace Frameset.Core.Linq
                     Pageable = true;
                     Visit(node.Arguments[0]);
                     var skipValue = EvaluateLocalExpression(node.Arguments[1]);
-                    SkipRows = Convert.ToInt64(skipValue);
+                    SkipRows = Convert.ToInt32(skipValue);
                     break;
                 case "Take":
                     Pageable = true;
                     Visit(node.Arguments[0]);
                     var takeValue = EvaluateLocalExpression(node.Arguments[1]);
-                    PageSize = Convert.ToInt64(takeValue);
+                    PageSize = Convert.ToInt32(takeValue);
                     break;
             }
             return node;
@@ -454,7 +459,7 @@ namespace Frameset.Core.Linq
                     }
                     else
                     {
-                        if(!_ignoreAlias)
+                        if (!_ignoreAlias)
                             AppendToActiveClause($"{alias}");
                     }
                 }

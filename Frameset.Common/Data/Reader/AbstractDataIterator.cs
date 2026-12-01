@@ -226,7 +226,7 @@ namespace Frameset.Common.Data.Reader
                 {
                     if (MethodMap.TryGetValue(item.Key, out MethodParam? param))
                     {
-                        param.Setter(current, ConvertUtil.ParseByType(param.ParamType, item.Value));
+                        param.Setter(current!, ConvertUtil.ParseByType(param.ParamType, item.Value));
                     }
                     else
                     {

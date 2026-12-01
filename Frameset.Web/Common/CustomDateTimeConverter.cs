@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using Frameset.Core.Context;
+using Microsoft.AspNetCore.Http;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Frameset.Web.Common
@@ -6,7 +8,7 @@ namespace Frameset.Web.Common
     public class CustomDateTimeConverter : JsonConverter<DateTime>
     {
         private readonly string _format;
-        private ThreadLocal<string>? _tempFormat = null;
+        private AsyncLocal<string?> _tempFormat = new();
 
         // Default to a specific format if none is provided
         public CustomDateTimeConverter(string format = "yyyy-MM-dd HH:mm:ss")
@@ -21,26 +23,20 @@ namespace Frameset.Web.Common
 
         public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options)
         {
-            string? formatStr = _tempFormat != null && _tempFormat.IsValueCreated ? _tempFormat.Value : _format;
+            string? formatStr = _tempFormat.Value ?? _format;
             writer.WriteStringValue(value.ToString(formatStr));
 
         }
         public void SetDateTimeFormat(string format)
         {
-            if (_tempFormat == null || !_tempFormat.IsValueCreated)
+            IHttpContextAccessor httpContext = RegServiceContext.GetBean<IHttpContextAccessor>();
+            httpContext.HttpContext!.Response.OnCompleted(() =>
             {
-                _tempFormat = new ThreadLocal<string>(() => format, true);
-                string? value = _tempFormat.Value;
-            }
+                _tempFormat.Value = null;
+                return Task.CompletedTask;
+            });
         }
-        public void ResetFormat()
-        {
-            if (_tempFormat != null && _tempFormat.IsValueCreated)
-            {
-                _tempFormat.Dispose();
-                _tempFormat = null;
-            }
-        }
+
 
     }
 }

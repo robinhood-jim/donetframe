@@ -25,7 +25,7 @@ namespace Frameset.Core.Service
         bool UpdateEntity(V entity);
         List<V> QueryModeslByField(string fieldName, Constants.SqlOperator sqlOperator, object[] values);
         List<Dictionary<string, object>> QueryBySql(string sql, object[] values);
-        V GetById(P id, bool ignoreLogic = false);
+        V GetById(P id);
         int RemoveEntity(List<P> ids);
         List<dynamic> QueryMapper(string nameSpace, string queryId, object queryObject, List<string>? inputParameters = null);
         int ExecuteMapper(string nameSpace, string queryId, object queryObject);
@@ -34,10 +34,12 @@ namespace Frameset.Core.Service
         PageDTO<O> QueryPageLinq<O>(PageQuery query, CustomQueryable<O>? linqQuery) where O : notnull;
         PageDTO<O> QueryPageByCondition<O>(PageQuery? query, FilterCondition condition, Func<V, O>? constructFun = null) where O : notnull;
         List<V> QueryByCondition(FilterCondition condition, PageQuery? query = null);
+        DataTable QueryByConditionWithTab(FilterCondition condition, PageQuery? query = null);
         List<O> QueryByCondition<O>(FilterCondition condition);
+        List<O> QueryByFields<O>(QueryParameter queryParameter);
         int RemoveByFields(string fieldName, Constants.SqlOperator sqlOperator, object[] values);
         long InsertBatch(IEnumerable<V> models, CancellationToken token);
-        void DoWithQuery(string sql, Dictionary<string, object> QueryParamter, Action<IDataReader> action);
+        void DoWithQueryNamed(string sql, Dictionary<string, object> QueryParamter, Action<IDataReader> action);
         /// <summary>
         /// Update ManyToMany realtion table to remove and add with differences
         /// </summary>

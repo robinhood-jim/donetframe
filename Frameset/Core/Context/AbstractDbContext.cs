@@ -201,7 +201,10 @@ namespace Frameset.Core.Context
             Tuple<string, List<object>> selectSqlTuple = SqlUtils.GetSelectByIdSql(GetDao(), entityType, pkColumn, pk, ignoreLogic);
             List<Dictionary<string, object>> list = QueryBySql(selectSqlTuple.Item1, [.. selectSqlTuple.Item2]);
             V entity = Activator.CreateInstance<V>();
-            Trace.Assert(tuple != null && entity != null);
+            if (tuple == null || list.IsNullOrEmpty())
+            {
+                throw new ServiceException("id not found");
+            }
             CrudUtils.ConstructEntity(list, tuple, entity);
             return entity;
         }
@@ -366,14 +369,43 @@ namespace Frameset.Core.Context
             }
             return effectRow;
         }
-        public void DoWithQuery(string sql, Dictionary<string, object> _queryParamter, Action<IDataReader> action)
+        public void DoWithQueryNamed(string sql, Dictionary<string, object> _queryParamter, Action<IDataReader> action, bool doRead = true)
         {
             using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
             {
                 connection.Open();
-                GetDao().DoWithQueryNamed(sql, _queryParamter, action);
+                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
+                GetDao().DoWithQueryNamed(command, sql, _queryParamter, action, doRead);
             }
         }
+        public void DoWithQuery(string sql, object[] objs, Action<IDataReader> action, bool doRead = true)
+        {
+            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
+            {
+                connection.Open();
+                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
+                GetDao().DoWithQuery(command, sql, objs, action, doRead);
+            }
+        }
+        public DataTable QueryRetDataTable(string sql, object[] objs)
+        {
+            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
+            {
+                connection.Open();
+                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
+                return GetDao().QueryRetDataTable(command, sql, objs);
+            }
+        }
+        public DataTable QueryRetDataTable(string sql, Dictionary<string, object> queryDict)
+        {
+            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
+            {
+                connection.Open();
+                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
+                return GetDao().QueryRetDataTable(command, sql, queryDict);
+            }
+        }
+
         public List<Dictionary<string, object>> QueryBySql(string sql, object[] values)
         {
             IAdoDao queryDao = GetDao();
@@ -392,6 +424,7 @@ namespace Frameset.Core.Context
             bool autoCommit = IsAutoCommit();
             GetConnectionAndTransaction(unitofWork, out DbConnection connection, out DbTransaction transaction);
             int returnVal = -1;
+            LogUtils.Debug($"Execute Sql {sql}");
             try
             {
                 using DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql, transaction);
@@ -460,7 +493,7 @@ namespace Frameset.Core.Context
         public abstract long InsertBatch<V>(IEnumerable<V> models, CancellationToken token) where V : BaseEntity;
 
         public abstract List<V> QueryByCondition<V>(FilterCondition condition, PageQuery? query = null) where V : BaseEntity;
-
+        public abstract DataTable QueryByConditionWithTab<V>(FilterCondition condition, PageQuery? query = null) where V : BaseEntity;
         public abstract List<O> QueryByCondition<V, O>(FilterCondition condition) where V : BaseEntity;
 
         public abstract List<O> QueryByFields<V, O>(QueryParameter queryParams) where V : BaseEntity;
@@ -484,7 +517,7 @@ namespace Frameset.Core.Context
         public abstract bool UpdateEntity<V, P>(V entity) where V : BaseEntity where P : notnull;
         public abstract void ManyToOne(Type subType, string fieldName, Type parentType);
         public abstract void OneToMany(Type parentType, Type subType, string fieldName, string relationColumn, CascadeType cascadeType = CascadeType.DETACH);
-        public abstract int Update<T>(Expression<Func<T, bool>> conditions, Expression<Func<T>> generateExpression) where T : BaseEntity;
+        public abstract int Update<T>(Expression<Func<T, bool>> conditions, Expression<Func<T, T>> generateExpression) where T : BaseEntity;
         public abstract int Delete<T>(Expression<Func<T, bool>> conditions) where T : BaseEntity;
         public abstract int Count<T>(Expression<Func<T, bool>> conditions) where T : BaseEntity;
         public abstract int SaveEntities<V>(List<V> entities) where V : BaseEntity;
@@ -516,7 +549,7 @@ namespace Frameset.Core.Context
         }
         protected void Rollback(IUnitofWork unitofWork)
         {
-            unitofWork?.Rollback();
+            unitofWork.Rollback();
 
         }
 

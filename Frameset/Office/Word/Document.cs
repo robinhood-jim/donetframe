@@ -12,7 +12,7 @@ namespace Frameset.Office.Word
     public sealed class Document : IDisposable
     {
         private readonly OpcPackage opcPackage;
-        private string? documentPath = null!;
+        private string documentPath = null!;
         private string? fontTablePath = null!;
         private string? stylePath = null!;
         private readonly List<string> headerPaths = [];
@@ -42,7 +42,7 @@ namespace Frameset.Office.Word
                     string? partName = reader.GetAttribute("PartName");
                     if (string.Equals(OpcPackage.WORD_DOCUMENT_CONTENT_TYPE, contentType, StringComparison.OrdinalIgnoreCase))
                     {
-                        documentPath = partName;
+                        documentPath = partName!;
                     }
                     else if (string.Equals(OpcPackage.WORD_FONTTABLE_CONTENT_TYPE, contentType, StringComparison.OrdinalIgnoreCase))
                     {

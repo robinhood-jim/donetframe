@@ -2,6 +2,7 @@
 using Frameset.Core.Dao.Meta;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
+using Frameset.Core.Query;
 using Frameset.Core.Reflect;
 using Frameset.Core.Utils;
 using Microsoft.IdentityModel.Tokens;
@@ -105,6 +106,7 @@ namespace Frameset.Core.Dao
         internal static void ParseParameter(ISqlDialect dataMeta, DbCommand command, Dictionary<string, object> paramMap)
         {
             if (paramMap.IsNullOrEmpty()) return;
+            command.Parameters.Clear();
             foreach (var item in paramMap)
             {
                 command.Parameters.Add(dataMeta.WrapParameter(item.Key, item.Value));
@@ -418,6 +420,21 @@ namespace Frameset.Core.Dao
                 }
             }
             return instance;
+        }
+        internal static DbDataReader QueryRetReaderByCondition(IAdoDao dao, DbCommand command, FilterCondition condition, StringBuilder builder, Dictionary<string, object> queryParameter, PageQuery? query = null)
+        {
+            string querySql = builder.ToString();
+            ParseParameter(dao.GetDialect(), command, queryParameter);
+            if (query != null)
+            {
+                querySql = dao.GetDialect().GeneratePageSql(querySql, query);
+                string countSql = dao.GetDialect().GenerateCountSql(querySql);
+                command.CommandText = countSql;
+                int count = dao.QueryByInt(command);
+                query.Total = count;
+            }
+            command.CommandText = querySql;
+            return command.ExecuteReader();
         }
 
     }

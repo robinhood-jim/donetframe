@@ -62,6 +62,10 @@ namespace Frameset.Web.Model.User
         public int Gender
         {
             get; set;
-        } 
+        }
+        public DateTime? BirthDay
+        {
+            get; set;
+        }
     }
 }

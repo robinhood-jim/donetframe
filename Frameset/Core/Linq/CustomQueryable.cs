@@ -13,16 +13,14 @@ namespace Frameset.Core.Linq
         public Expression Expression { get; }
         public IQueryProvider Provider { get; }
         public Type ElementType => typeof(T);
-        private readonly IAdoDao dao;
-        public CustomQueryable(IQueryProvider provider, IAdoDao dao, Expression expression)
+        public CustomQueryable(IQueryProvider provider, Expression expression)
         {
             Expression = expression;
             Provider = provider;
-            this.dao = dao;
+
         }
         public CustomQueryable(IAdoDao dao)
         {
-            this.dao = dao;
             Provider = new CustomQueryProvider(dao);
             Expression = Expression.Constant(this);
         }
@@ -33,12 +31,11 @@ namespace Frameset.Core.Linq
         }
         public TranslationResult Translate()
         {
-            if (typeof(CustomQueryProvider).IsInstanceOfType(Provider))
-            {
-                CustomQueryProvider? provider = Provider as CustomQueryProvider;
-                return provider!.Transalte(Expression);
-            }
-            throw new ConfigIncorrectException("config Provider not CustomQueryProvider,so can not using this Method");
+            if (!typeof(CustomQueryProvider).IsInstanceOfType(Provider))
+                throw new ConfigIncorrectException(
+                    "config Provider not CustomQueryProvider,so can not using this Method");
+            CustomQueryProvider? provider = Provider as CustomQueryProvider;
+            return provider!.Transalte(Expression);
         }
 
         IEnumerator IEnumerable.GetEnumerator()
@@ -55,15 +52,13 @@ namespace Frameset.Core.Linq
         }
 
     }
+
     public class CustomOrderedQueryable<T> : CustomQueryable<T>, IOrderedQueryable<T>
     {
         public CustomOrderedQueryable(IQueryProvider provider, IAdoDao dao, Expression expression)
-            : base(provider, dao, expression)
+            : base(provider, expression)
         {
         }
     }
-    public static class CustomQueryableExtension
-    {
 
-    }
 }

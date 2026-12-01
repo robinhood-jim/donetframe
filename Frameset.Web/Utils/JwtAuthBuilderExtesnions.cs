@@ -45,7 +45,7 @@ namespace Frameset.Web.Utils
                     {
                         OnMessageReceived = context =>
                         {
-                            string authorization = context.Request.Headers["Authorization"];
+                            string authorization = context.Request.Headers["Authorization"]!;
 
                             if (string.IsNullOrEmpty(authorization))
                             {
