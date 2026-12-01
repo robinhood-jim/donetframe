@@ -22,7 +22,7 @@
 	  <PackageReference Include="Serilog" Version="4.3.0" PrivateAssets="All" />
 	  <PackageReference Include="Serilog.Settings.Configuration" Version="9.0.0" PrivateAssets="All" />
 	  <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" PrivateAssets="All" />
-	  <PackageReference Include="MySqlConnector" Version="2.4.0" PrivateAssets="All" />
+	  <PackageReference Include="MySqlConnector" Version="2.6.2" PrivateAssets="All" />
 	  <PackageReference Include="YamlDotNet" Version="16.3.0" />
 	  <PackageReference Include="ExtendedNumerics.BigDecimal" Version="3001.1.0.233" PrivateAssets="All" />
 	  <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.0" PrivateAssets="All" />
