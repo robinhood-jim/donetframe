@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Frameset.WebMvc.Controllers.User
 {
     [ApiController]
-    [Route("system/role/")]
+    [Route("system/role")]
     public class SysRoleController : AbstractController<ISysRoleService, SysRole, long>
     {
         public SysRoleController(ISysRoleService baseService) : base(baseService)
@@ -32,14 +32,14 @@ namespace Frameset.WebMvc.Controllers.User
         {
             return UpdateEntity(dict);
         }
-        [Route("{action}")]
-        [HttpPost]
-        public IActionResult Search([FromBody] PageQuery query)
+
+        [HttpGet]
+        public IActionResult Search([FromQuery] PageQuery query)
         {
             PageDTO<SysRole> pageDTO = _service.QueryModelsPage(query);
             return OutputMsg(pageDTO);
         }
-        [HttpDelete("{id}")]
+        [HttpDelete]
         public IActionResult Remove(long id)
         {
             return RemoveEntity(id);

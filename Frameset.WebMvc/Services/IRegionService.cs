@@ -9,5 +9,6 @@ namespace Frameset.WebMvc.Services
         void DoRead();
         Dictionary<string, RegionVO> GetSubRegion(string parentCode);
         List<string> GetRegionNames(string districtCode);
+        RegionVO? GetRegion(string code);
     }
 }

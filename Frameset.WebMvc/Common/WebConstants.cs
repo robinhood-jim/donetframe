@@ -42,6 +42,7 @@
         public static readonly string RESOURCE_DEFAULT = "0";
         public static readonly string RESOURCE_ASSIGN = "1";
         public static readonly string RESOURCE_DENIED = "2";
+        public static readonly string PERMISSION = "Permission";
         public enum ASSIGN_TYPE
         {
             DEFAULT = 0,
@@ -52,6 +53,17 @@
         {
             NORMAL = 1,
             ENTERPRISE = 2,
+        }
+        public enum NOTICE_STATE
+        {
+            NEW = 1,
+            READED = 2
+        }
+        public enum SEND_TYPE
+        {
+            SINGLE = 1,
+            ALL = 2,
+            VIP = 3,
         }
     }
 }

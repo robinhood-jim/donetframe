@@ -5,6 +5,7 @@ using Frameset.Core.Service;
 using Frameset.Web.Model.Org;
 using Frameset.Web.Model.User;
 using Frameset.WebMvc.Common;
+using Frameset.WebMvc.Services.User;
 using Microsoft.IdentityModel.Tokens;
 using System.Diagnostics;
 
@@ -14,11 +15,11 @@ namespace Frameset.WebMvc.Services.Org.Impl
     public class TenantInfoServiceImpl : ServiceImpl<TenantInfo, long>, ITenantInfoService
     {
         [AutoInject]
-        private readonly IService<SysUser, long> userService = null!;
+        private ISysUserService userService = null!;
 
         public bool ActivateEnterprise(long tenantId)
         {
-            TenantInfo info = GetById(tenantId, true);
+            TenantInfo info = GetById(tenantId);
             Trace.Assert(info != null, "");
             Enterprise enterprise = dbContext.GetById<Enterprise, long>(info.EntId);
             Employer employer = dbContext.GetById<Employer, long>(enterprise.OwnerId);

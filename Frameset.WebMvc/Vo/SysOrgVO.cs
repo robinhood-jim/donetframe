@@ -18,15 +18,19 @@ namespace Frameset.WebMvc.Vo
         {
             get; set;
         } = string.Empty;
-        public string Status
+        public bool Status
         {
             get; set;
-        } = Constants.VALID;
+        }
         public string OrgAbbr
         {
             get; set;
         } = string.Empty;
         public long Pid
+        {
+            get; set;
+        }
+        public int OrderNo
         {
             get; set;
         }
@@ -38,6 +42,8 @@ namespace Frameset.WebMvc.Vo
         {
             SysOrgVO vo = new();
             BeanUtils.CopyProperties(sysOrg, vo);
+            vo.Status = string.Equals(sysOrg.Status, Constants.VALID, StringComparison.OrdinalIgnoreCase);
+            vo.OrderNo = Convert.ToInt32(vo.OrderNo);
             return vo;
         }
     }

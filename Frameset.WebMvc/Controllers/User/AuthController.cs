@@ -13,7 +13,7 @@ using System.Text;
 namespace Frameset.WebMvc.Controllers.User;
 
 [ApiController]
-[Route("auth/")]
+[Route("auth")]
 public class AuthController : WebBasedController
 {
     private readonly IConfiguration configuration;

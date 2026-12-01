@@ -1,8 +1,5 @@
 ﻿using Frameset.Core.Common;
 using Frameset.Core.Context;
-using Frameset.Core.Dao.Utils;
-using Frameset.Core.Exceptions;
-using Frameset.Core.Query;
 using Frameset.Core.Utils;
 using Frameset.Web.Annotation;
 using Frameset.Web.Controller;
@@ -24,7 +21,7 @@ using System.Security.Claims;
 namespace Frameset.WebMvc.Controllers.User
 {
     [ApiController]
-    [Route("system/user/")]
+    [Route("system/user")]
     public class SysUserController : AbstractController<ISysUserService, SysUser, long>
     {
         private IConfiguration _configuration;
@@ -42,7 +39,7 @@ namespace Frameset.WebMvc.Controllers.User
             this.passwordEncoder = passwordEncoder;
             this.sysResourceService = sysResourceService;
         }
-        [HttpGet("list")]
+        [HttpGet]
         public IActionResult Search([FromQuery] UserQuery? query)
         {
             Trace.Assert(query != null, "");
@@ -67,7 +64,7 @@ namespace Frameset.WebMvc.Controllers.User
         {
             return GetEntity(id);
         }
-        [HttpPost("save")]
+        [HttpPost]
         [UnitofWork]
         public IActionResult Save([FromBody] SysUserDto dto)
         {
@@ -77,7 +74,7 @@ namespace Frameset.WebMvc.Controllers.User
             }
             return OutputErrMsg("");
         }
-        [HttpPut("update")]
+        [HttpPut]
         [Authorize("Permission.SysUser")]
         [UnitofWork]
         public IActionResult Update([FromBody] SysUserDto dto)
@@ -89,20 +86,12 @@ namespace Frameset.WebMvc.Controllers.User
             return OutputErrMsg("");
         }
 
-        [Authorize("Permission.SysUser")]
-        public IActionResult QueryPage([FromBody] PageQuery query)
-        {
-            Dictionary<string, object> queryParameter = query.Parameters;
-            SingleFilterConditionBuilder builder = SingleFilterConditionBuilder.NewBuilder<SysUser>();
-            builder.AddEq(nameof(SysUser.Status), Constants.VALID).AddFilter(StringUtils.IsNotNull(queryParameter["phone"]), nameof(SysUser.PhoneNum), Constants.SqlOperator.LIKE, [queryParameter["phone"].ToString()]);
 
-            return new JsonResult(QueryPage<Dictionary<string, object>>(query));
-        }
-        [HttpDelete("delete")]
+        [HttpDelete]
         [Authorize("Permission.SysUser")]
         public IActionResult Delete([FromBody] string ids)
         {
-            return RemoveEnities(ids);
+            return RemoveEntities(ids);
         }
 
         [HttpGet("listorg")]
@@ -202,28 +191,6 @@ namespace Frameset.WebMvc.Controllers.User
             return OutputErrMsg("");
         }
 
-        public IActionResult AuditUser(long id, int userStatus, string message)
-        {
-            try
-            {
-                List<SysUser> users = _service.Query().Where(u => u.Id == id && u.UserStatus == Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT)).ToList();
-                if (!users.IsNullOrEmpty())
-                {
-                    _service.GetContext().Update<SysUser>(u => u.Id == id, () => new SysUser { UserStatus = userStatus });
 
-                    if (userStatus > Convert.ToInt32(WebConstants.AUDIT_TYPE.DRAFT))
-                    {
-
-                    }
-
-
-                }
-            }
-            catch (Exception ex)
-            {
-                throw new WebException(ex.Message, ex);
-            }
-            return null;
-        }
     }
 }

@@ -1,4 +1,5 @@
-﻿using Frameset.Web.Utils;
+﻿using Frameset.Core.Exceptions;
+using Frameset.Web.Utils;
 using Frameset.WebMvc.Common;
 using System.Diagnostics;
 using System.Security.Claims;
@@ -20,6 +21,15 @@ namespace Frameset.WebMvc.Utils
         public string? GetLoginUser()
         {
             return httpContext.HttpContext?.User.Claims.Where(x => x.Type.Equals(ClaimTypes.NameIdentifier)).First().Value;
+        }
+        public string GetLoginUserChecked()
+        {
+            string? userId = GetLoginUser();
+            if (userId == null || string.IsNullOrWhiteSpace(userId))
+            {
+                throw new WebException("user not login,call failed!");
+            }
+            return userId;
         }
         public List<string> GetUserPermissions()
         {

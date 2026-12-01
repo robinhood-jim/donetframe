@@ -7,6 +7,7 @@ using Frameset.Core.Utils;
 using Frameset.Web.Model.Org;
 using Frameset.Web.Model.User;
 using Frameset.Web.Services;
+using Frameset.Web.Utils;
 using Frameset.WebMvc.Common;
 using Frameset.WebMvc.Dto;
 using Frameset.WebMvc.QueryDto;
@@ -20,6 +21,8 @@ namespace Frameset.WebMvc.Services.User.Impl
     {
         [AutoInject]
         private IPasswordEncoder passwordEncoder = null!;
+        [AutoInject]
+        private ISecurityUtils securityUtils = null!;
         public void Search(UserQuery query, out List<SysUser> user, out List<SysRole> roles, out Dictionary<long, RoleDto> roleDict)
         {
             Dictionary<string, object> queryParameter = query.Parameters;
@@ -79,6 +82,7 @@ namespace Frameset.WebMvc.Services.User.Impl
             }
             SysUser user = new();
             BeanUtils.CopyProperties(dto, user);
+            user.Status = dto.Status ? Constants.VALID : Constants.INVALID;
             SysUser origin = GetById(user.Id);
             List<long> originRoles = origin.UserRoles.Select(x => x.RoleId).ToList();
             List<long> diffs = originRoles.Except(dto.Roles).ToList();
@@ -92,7 +96,7 @@ namespace Frameset.WebMvc.Services.User.Impl
                 if (updateable && !diffs.IsNullOrEmpty() && !dto.Roles.IsNullOrEmpty())
                 {
                     updateable = false;
-                    updateable = DeleteAndAddByUpdate(originRoles, dto.Roles, (ids) => dbContext.Update(u => ids.Contains(u.RoleId) && u.UserId == user.Id && u.Status.Equals(Constants.VALID), () => new SysUserRole { Status = Constants.INVALID }) > 0,
+                    updateable = DeleteAndAddByUpdate(originRoles, dto.Roles, (ids) => dbContext.Update<SysUserRole>(u => ids.Contains(u.RoleId) && u.UserId == user.Id && u.Status.Equals(Constants.VALID), u => new SysUserRole { Status = Constants.INVALID }) > 0,
                        (id) => new SysUserRole { UserId = user.Id, RoleId = id });
 
                 }

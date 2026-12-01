@@ -73,7 +73,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
                         CreditNo = joined.employees.CreditNo,
                         District = joined.employees.District,
                         Gender = joined.employees.Gender
-                    }).Skip(Convert.ToInt32(dto.PageSize * (dto.CurrentPage - 1))).Take(Convert.ToInt32(dto.PageSize));
+                    });
             }
             else
             {
@@ -88,10 +88,11 @@ namespace Frameset.WebMvc.Services.Org.Impl
                         CreditNo = emp.CreditNo,
                         District = emp.District,
                         Gender = emp.Gender
-                    })
-                    .Skip(Convert.ToInt32(dto.PageSize * (dto.CurrentPage - 1))).Take(Convert.ToInt32(dto.PageSize));
+                    });
             }
-            var users = queryable?.ToList().Select(x =>
+            PageResult<SysOrgUserVO> pageResult = queryable.QueryPage(dto);
+
+            var users = pageResult.Results.Select(x =>
             {
                 List<string> regionNames = regionService.GetRegionNames(x.District);
                 if (!regionNames.IsNullOrEmpty())
@@ -105,7 +106,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
 
             return new WebPageDto<SysOrgUserVO>
             {
-                Total = (queryable.Provider as CustomQueryProvider).QueryCount,
+                Total = pageResult.TotalCount,
                 PageSize = dto.PageSize,
                 CurrentPage = dto.CurrentPage,
                 Records = users
@@ -119,7 +120,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
                 ids.Add(pid);
             }
 
-            if (pidDict.TryGetValue(pid, out List<SysOrgVO> orgs))
+            if (pidDict.TryGetValue(pid, out List<SysOrgVO>? orgs))
             {
                 if (!orgs.IsNullOrEmpty())
                 {
@@ -172,7 +173,7 @@ namespace Frameset.WebMvc.Services.Org.Impl
                     };
                     sysOrgEmployees.Add(sysOrgEmployee);
                 }
-                dbContext.SaveEntities<SysOrgEmployee>(sysOrgEmployees);
+                dbContext.SaveEntities(sysOrgEmployees);
                 dbContext.SaveChanges();
                 return 1;
             }
@@ -195,8 +196,8 @@ namespace Frameset.WebMvc.Services.Org.Impl
             try
             {
                 dbContext.SetAutoCommit(false);
-                dbContext.Update<SysUserOrg>(u => userIds.Contains(u.UserId) && u.OrgId == orgId && u.Status.Equals(Constants.VALID), () => new SysUserOrg { Status = Constants.INVALID });
-                dbContext.Update<SysOrgEmployee>(u => employeeIds.Contains(u.EmpId) && u.Status.Equals(Constants.VALID), () => new SysOrgEmployee { Status = Constants.INVALID });
+                dbContext.Update<SysUserOrg>(u => userIds.Contains(u.UserId) && u.OrgId == orgId && u.Status.Equals(Constants.VALID), u => new SysUserOrg { Status = Constants.INVALID });
+                dbContext.Update<SysOrgEmployee>(u => employeeIds.Contains(u.EmpId) && u.Status.Equals(Constants.VALID), u => new SysOrgEmployee { Status = Constants.INVALID });
                 dbContext.SaveChanges();
                 return 1;
             }

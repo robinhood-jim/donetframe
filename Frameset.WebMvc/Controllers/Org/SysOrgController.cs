@@ -1,7 +1,7 @@
 ﻿using Frameset.Core.Annotation;
-using Frameset.Web.Common;
 using Frameset.Web.Controller;
 using Frameset.Web.Model.Org;
+using Frameset.Web.Utils;
 using Frameset.WebMvc.Dto;
 using Frameset.WebMvc.QueryDto;
 using Frameset.WebMvc.Services.Org;
@@ -15,7 +15,7 @@ namespace Frameset.WebMvc.Controllers.Org
     public class SysOrgController : AbstractController<ISysOrgService, SysOrg, long>
     {
         [AutoInject]
-        private CustomDateTimeConverter convert = null!;
+        private CustomJsonConvert convert = null!;
 
         public SysOrgController() : base()
         {
@@ -39,7 +39,7 @@ namespace Frameset.WebMvc.Controllers.Org
         [HttpGet("listUser")]
         public IActionResult QueryOrgUser([FromQuery] SysOrgUserDto userDto)
         {
-            convert.SetDateTimeFormat("yyyy-MM-dd");
+            convert.SetDateFormat("yyyy-MM-dd");
             var queryRs = _service.QueryOrgUsers(userDto);
             return OutputMsg(queryRs);
         }
@@ -48,7 +48,7 @@ namespace Frameset.WebMvc.Controllers.Org
         {
             return RemoveEntity(id);
         }
-        [HttpGet("list")]
+        [HttpGet]
         public IActionResult Query([FromQuery] SysOrgDto dto)
         {
             List<SysOrgVO> sysOrgs = _service.QueryOrg(dto);

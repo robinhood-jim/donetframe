@@ -29,7 +29,7 @@ namespace Frameset.WebMvc.Services.System.Impl
                 dbContext.SetAutoCommit(false);
                 if (!dels.IsNullOrEmpty())
                 {
-                    dbContext.Update<SysResourceRole>(u => u.RoleId == roleId && u.Status.Equals(Constants.VALID) && dels.Contains(u.ResId), () => new SysResourceRole { Status = Constants.INVALID });
+                    dbContext.Update<SysResourceRole>(u => u.RoleId == roleId && u.Status.Equals(Constants.VALID) && dels.Contains(u.ResId), u => new SysResourceRole { Status = Constants.INVALID });
                 }
                 if (!adds.IsNullOrEmpty())
                 {

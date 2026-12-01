@@ -16,6 +16,26 @@ namespace Frameset.WebMvc.Controllers.System
         {
             this.securityUtils = securityUtils;
         }
+        [HttpGet("{id}")]
+        public IActionResult Get(long id)
+        {
+            return GetEntity(id);
+        }
+        [HttpPost]
+        public IActionResult Save([FromBody] Dictionary<string, object> dict)
+        {
+            return SaveEntity(dict);
+        }
+        [HttpPut]
+        public IActionResult Update([FromBody] Dictionary<string, object> dict)
+        {
+            return UpdateEntity(dict);
+        }
+        [HttpDelete]
+        public IActionResult Delete([FromBody] string ids)
+        {
+            return RemoveEntities(ids);
+        }
         [HttpPost("show")]
         public IActionResult Search([FromBody] Dictionary<string, object>? dict)
         {

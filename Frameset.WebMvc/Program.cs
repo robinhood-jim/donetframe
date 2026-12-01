@@ -6,13 +6,13 @@ using Frameset.Core.Dao;
 using Frameset.Core.Dao.Handler;
 using Frameset.Core.FileSystem;
 using Frameset.Core.Ioc;
-using Frameset.Web.Common;
 using Frameset.Web.Dao.Handler;
 using Frameset.Web.Handler;
 using Frameset.Web.Ioc;
 using Frameset.Web.Middleware;
 using Frameset.Web.Services;
 using Frameset.Web.Utils;
+using Frameset.WebMvc.Common;
 using Frameset.WebMvc.Filter;
 using Frameset.WebMvc.Utils;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -29,7 +29,6 @@ using System.Text;
 Log.Logger = new LoggerConfiguration().MinimumLevel.Debug().WriteTo.Console(
             outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}").CreateLogger();
 var builder = WebApplication.CreateBuilder(args);
-//builder.Host.UseServiceProviderFactory(new CustomServiceProviderFactory());
 builder.Services.AddHttpContextAccessor();
 ProjectConfiguration configuration = builder.Services.UsingConfiguration("classpath:config.yml");//ProxySqlDialect.Init
 builder.Services.AddSingleton(configuration);
@@ -121,18 +120,17 @@ builder.Services.AddAuthentication(x =>
 
 //add Authorization
 builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".ADMIN", policy => policy.RequireRole("ADMIN", "ORGADMIN"));
-builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".SysUser", policy => policy.Requirements.Add(new PermissionRequirement("/sysUser", "system:user", ["get", "post", "put", "delete"])));
-builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".SysOrg", policy => policy.Requirements.Add(new PermissionRequirement("/sysOrg", "system:org", ["get", "post", "put", "delete"])));
-builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".SysRole", policy => policy.Requirements.Add(new PermissionRequirement("/sysRole", "system:role", ["get", "post", "put", "delete"])));
+builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".SYSADMIN", policy => policy.RequireRole("ADMIN"));
+builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".SysUser", policy => policy.Requirements.Add(new PermissionRequirement("/system/user", "system:user", ["get", "post", "put", "delete"])));
+builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".SysOrg", policy => policy.Requirements.Add(new PermissionRequirement("/system/org", "system:org", ["get", "post", "put", "delete"])));
+builder.Services.AddAuthorizationBuilder().AddPolicy(WebConstants.PERMISSION + ".SysRole", policy => policy.Requirements.Add(new PermissionRequirement("/system/role", "system:role", ["get", "post", "put", "delete"])));
 builder.Services.AddSingleton<IAuthorizationHandler, PermissionHandler>();
 builder.Services.AddSingleton<ISecurityUtils, SecurityUtils>();
 builder.Services.AddSingleton<IMetaObjectHandler, ColumnAutoFillHandler>();
 builder.Services.AddScoped<UpdateEntry>();
 builder.Services.AddScoped<IUnitofWork, UnitofWork>();
 builder.Services.AddSingleton<RepeatedSubmitCache>();
-builder.Services.AddHttpContextAccessor();
-//DateTime Convert
-CustomDateTimeConverter converter = new CustomDateTimeConverter();
+CustomJsonConvert converter = new CustomJsonConvert();
 builder.Services.AddSingleton(c => converter);
 builder.Services.AddControllers(config => { config.Filters.Add<CorsFilter>(); });
 // Add services to the container.
@@ -141,6 +139,7 @@ builder.Services.AddControllersWithViews().AddJsonOptions(options =>
     options.JsonSerializerOptions.WriteIndented = true;
     options.JsonSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
     options.JsonSerializerOptions.Converters.Add(converter);
+
 });
 
 var serverSection = builder.Configuration.GetSection("Server");
@@ -156,7 +155,7 @@ if (serverSection != null)
 builder.Services.AddHealthChecks();
 builder.Services.AddCors(options => options.AddPolicy("Policy", policy =>
 {
-    policy.WithOrigins("http://localhost:1520").AllowAnyHeader().AllowAnyMethod();
+    policy.WithOrigins("http://localhost:1520").AllowAnyHeader().AllowAnyMethod().SetPreflightMaxAge(TimeSpan.FromHours(2));
 }));
 builder.Services.AddOpenTelemetry().ConfigureResource(resource => resource.AddService("Frameset.WebMvc"))
     .WithTracing(traing => traing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddSource("Runtime.Sync.Tracer").AddSource("Dynamic.Database.Profiler"));
@@ -182,13 +181,9 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
 }
+app.MapControllers();
 
-
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
-
-var httpContextAccessor = app.Services.GetRequiredService<IHttpContextAccessor>();
+//var httpContextAccessor = app.Services.GetRequiredService<IHttpContextAccessor>();
 //DbOperationHacker.Initialize(httpContextAccessor);
 var life = app.Services.GetRequiredService<IHostApplicationLifetime>();
 life.ApplicationStopped.Register(() =>
