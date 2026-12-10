@@ -390,7 +390,7 @@ namespace Frameset.Office.Excel.Util
         {
             if (reuseCurrent)
             {
-                current = System.Activator.CreateInstance<T>();
+                current = Activator.CreateInstance<T>();
             }
             if (containHeaders && !finishReadHeader)
             {

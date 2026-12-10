@@ -3,6 +3,7 @@ using Frameset.Core.Context;
 using Frameset.Core.Dao.Meta;
 using Frameset.Core.Exceptions;
 using Frameset.Core.FileSystem;
+using Frameset.Core.Utils;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using System;
@@ -12,6 +13,7 @@ using System.IO;
 using System.Text;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
+using YamlDotNet.Serialization.NodeTypeResolvers;
 
 namespace Frameset.Core.Dao
 {
@@ -20,6 +22,7 @@ namespace Frameset.Core.Dao
         private readonly static Dictionary<string, IAdoDao> containner = [];
         private static Dictionary<string, object> keyValues = [];
         internal static char endSuffix = ';';
+        private static bool isInit = false;
         /// <summary>
         /// Dao Accessor Factory init
         /// </summary>
@@ -30,7 +33,8 @@ namespace Frameset.Core.Dao
 
             if (keyValues.IsNullOrEmpty())
             {
-                IDeserializer deserializer = new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance).Build();
+                IDeserializer deserializer = new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance)
+                    .WithNodeTypeResolver(new YamlTypeResolver(), ls => ls.InsteadOf<DefaultContainersNodeTypeResolver>()).Build();
                 try
                 {
                     string baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
@@ -41,36 +45,35 @@ namespace Frameset.Core.Dao
                     }
                     using StreamReader reader = File.OpenText(processPath);
                     keyValues = deserializer.Deserialize<Dictionary<string, object>>(reader);
-                    Dictionary<object, object> keyDict = (Dictionary<object, object>)GetKeyValues()["dataSource"];
+                    Dictionary<string, object> keyDict = (Dictionary<string, object>)keyValues["dataSource"];
                     foreach (var entry in keyDict)
                     {
                         string? key = entry.Key.ToString();
                         Trace.Assert(!string.IsNullOrWhiteSpace(key));
-                        Dictionary<object, object>? dict1 = entry.Value as Dictionary<object, object>;
-                        Dictionary<string, object> tmpDict = [];
-                        Trace.Assert(dict1 != null);
-                        foreach (KeyValuePair<object, object> pair in dict1)
-                        {
-                            string? pairKey = pair.Key.ToString();
-                            Trace.Assert(!string.IsNullOrWhiteSpace(pairKey));
-                            tmpDict.TryAdd(pairKey, pair.Value);
-                        }
-                        IAdoDao dao = ConstructWithDict(tmpDict);
+                        Dictionary<string, object>? dict1 = entry.Value as Dictionary<string, object>;
+
+                        if (dict1 == null)
+                            throw new NotSupportedException("yaml config parse error!");
+                        
+                        IAdoDao dao = ConstructWithDict(dict1);
                         containner.Add(key, dao);
                         if (autoConstructDbContext)
                         {
                             DbContextFactory.Register(new DbContext(key));
                         }
                     }
-
+                    isInit = true;
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("{Message}", ex.Message);
+                    throw new ConfigIncorrectException(ex.Message, ex);
                 }
             }
         }
-
+        public static bool IsInit()
+        {
+            return isInit;
+        }
         internal static IAdoDao RegisterJdbcDao(string key, Dictionary<string, object> dict, ISqlDialect? sqlDialect, bool autoConstructDbContext = true)
         {
             IAdoDao dao = ConstructWithDict(dict, sqlDialect);
@@ -89,18 +92,18 @@ namespace Frameset.Core.Dao
 
         internal static IAdoDao ConstructWithDict(Dictionary<string, object> dict, ISqlDialect? sqlDialect = null)
         {
-            var builder = GetConnectString(dict, out var dbType, out var schema, out var logicColumnStr, out object? validValue, out object? invalidValue);
+            var builder = GetConnectString(dict, out var dbType, out var catalog, out var logicColumnStr, out object? validValue, out object? invalidValue);
             IAdoDao? dao;
             if (sqlDialect == null)
             {
                 if (string.IsNullOrEmpty(logicColumnStr))
                 {
-                    dao = new AdoDao(dbType, schema, builder.ToString().Substring(0, builder.Length - 1));
+                    dao = new AdoDao(dbType, catalog, builder.ToString());
                 }
                 else
                 {
                     Trace.Assert(validValue != null && invalidValue != null);
-                    dao = new AdoDao(dbType, schema, builder.ToString()[..(builder.Length - 1)],
+                    dao = new AdoDao(dbType, catalog, builder.ToString(),
                         logicColumnStr, validValue, invalidValue);
                 }
             }
@@ -108,26 +111,34 @@ namespace Frameset.Core.Dao
             {
                 if (string.IsNullOrEmpty(logicColumnStr))
                 {
-                    dao = new AdoDao(sqlDialect, schema, builder.ToString()[..(builder.Length - 1)]);
+                    dao = new AdoDao(sqlDialect, catalog, builder.ToString());
                 }
                 else
                 {
                     Trace.Assert(validValue != null && invalidValue != null);
-                    dao = new AdoDao(sqlDialect, schema, builder.ToString()[..(builder.Length - 1)],
+                    dao = new AdoDao(sqlDialect, catalog, builder.ToString(),
                         logicColumnStr, validValue, invalidValue);
                 }
             }
-
+            if (dict.TryGetValue(Constants.VERIFYMETADATA, out object? verifyObj))
+            {
+                dao.VerifyTag = Convert.ToBoolean(verifyObj);
+            }
+            if(dict.TryGetValue(Constants.SCHEMA,out object? schemaObj))
+            {
+                dao.Schema = schemaObj.ToString()!;
+            }
             return dao;
 
         }
 
-        public static StringBuilder GetConnectString(Dictionary<string, object> dict, out string dbType, out string schema,
+        public static StringBuilder GetConnectString(Dictionary<string, object> dict, out string dbType, out string catalog,
             out string logicColumnStr, out object? validValue, out object? invalidValue)
         {
             StringBuilder builder = new();
             dbType = string.Empty;
-            schema = string.Empty;
+            catalog = string.Empty;
+            string? connStr = string.Empty;
             if (dict.TryGetValue(Constants.DBTYPECOLUMN, out object? dbTypeObj))
             {
                 string? dbTypeStr = IsNull(dbTypeObj) ? "Mysql" : dbTypeObj.ToString();
@@ -140,113 +151,40 @@ namespace Frameset.Core.Dao
             {
                 dbType = "Mysql";
             }
-            dict.TryGetValue("ConnectionString", out object? connStr);
-            if (dict.TryGetValue("schema", out object? schemaStr))
+            if (dict.TryGetValue("ConnectionString", out object? connStrObj))
             {
-                string? schemaStr1 = schemaStr.ToString();
-                if (!string.IsNullOrWhiteSpace(schemaStr1))
+                connStr = connStrObj.ToString();
+            }
+            if (dict.TryGetValue("catalog", out object? catalogStr))
+            {
+                string? catalogStr1 = catalogStr.ToString();
+                if (!string.IsNullOrWhiteSpace(catalogStr1))
                 {
-                    schema = schemaStr1;
+                    catalog = catalogStr1;
                 }
             }
             logicColumnStr = string.Empty;
             validValue = null;
             invalidValue = null;
             Constants.DbType dbType1 = Constants.DbTypeOf(dbType);
+            dict.TryGetValue("logicColumn", out object? logicColumn);
+            dict.TryGetValue("validValue", out validValue);
+            dict.TryGetValue("invalidValue", out invalidValue);
+            if (logicColumn != null)
+            {
+                string? logicStr = logicColumn.ToString();
+                Trace.Assert(!string.IsNullOrWhiteSpace(logicStr));
+                logicColumnStr = logicStr;
+            }
             if (IsNull(connStr))
             {
-                dict.TryGetValue("userName", out object? userName);
-                dict.TryGetValue("password", out object? password);
-                dict.TryGetValue("host", out object? hostObj);
-                dict.TryGetValue("port", out object? portObj);
-                dict.TryGetValue("maxSize", out object? maxSizeStr);
-                dict.TryGetValue("minSize", out object? minSizeStr);
-                dict.TryGetValue("logicColumn", out object? logicColumn);
-                dict.TryGetValue("validValue", out validValue);
-                dict.TryGetValue("invalidValue", out invalidValue);
-                string? host = IsNull(hostObj) ? "localhost" : dict["host"].ToString();
-                int port = IsNull(portObj) ? AbstractSqlDialect.GetDefaultPort(dbType) : Convert.ToInt32(portObj);
-                int maxSize = IsNull(maxSizeStr) ? 0 : Convert.ToInt32(dict["maxSize"]);
-                int minSize = IsNull(minSizeStr) ? 0 : Convert.ToInt32(dict["minSize"]);
-
-                switch (dbType1)
-                {
-                    case Constants.DbType.Mysql:
-                    case Constants.DbType.SqlServer:
-                        builder.Append("Server=").Append(host).Append(";Port=").Append(port).Append(endSuffix);
-                        builder.Append("User ID=").Append(userName).Append(endSuffix);
-                        builder.Append("Password=").Append(password).Append(endSuffix);
-                        break;
-                    case Constants.DbType.Postgres:
-                        builder.Append("Host=").Append(host).Append(";Port=").Append(port).Append(endSuffix);
-                        builder.Append("Username=").Append(userName).Append(endSuffix);
-                        builder.Append("Password=").Append(password).Append(endSuffix);
-                        break;
-                    case Constants.DbType.Oracle:
-                        builder.Append("DataSource=").Append(host).Append(':').Append(port).Append('/').Append(schema).Append(endSuffix);
-                        builder.Append("User ID=").Append(userName).Append(endSuffix);
-                        builder.Append("Password=").Append(password).Append(endSuffix);
-                        break;
-                    case Constants.DbType.DB2:
-                        builder.Append("Server=").Append(host).Append(endSuffix).Append(port).Append(endSuffix);
-                        builder.Append("UID=").Append(userName).Append(endSuffix);
-                        builder.Append("PWD=").Append(password).Append(endSuffix);
-                        break;
-                }
-
-                if (schema != null)
-                {
-                    if (Constants.DbType.SqlServer.Equals(dbType1))
-                    {
-                        builder.Append("Initial Catalog=").Append(schema).Append(endSuffix);
-                    }
-                    else if (Constants.DbType.Mysql.Equals(dbType1) || Constants.DbType.Postgres.Equals(dbType1) || Constants.DbType.DB2.Equals(dbType1))
-                    {
-                        builder.Append("Database=").Append(schema).Append(endSuffix);
-                    }
-
-                }
-                if (logicColumn != null)
-                {
-                    string? logicStr = logicColumn.ToString();
-                    Trace.Assert(!string.IsNullOrWhiteSpace(logicStr));
-                    logicColumnStr = logicStr;
-                }
-                if (maxSize > 0 || minSize > 0)
-                {
-                    builder.Append("Pooling=true;");
-                    if (maxSize > 0)
-                    {
-                        if (!Constants.DbType.Postgres.Equals(dbType1))
-                        {
-                            builder.Append("Max Pool Size=").Append(maxSize).Append(endSuffix);
-                        }
-                        else
-                        {
-                            builder.Append("MaxPoolSize=").Append(maxSize).Append(endSuffix);
-                        }
-                    }
-                    if (minSize > 0)
-                    {
-                        if (!Constants.DbType.Postgres.Equals(dbType1))
-                        {
-                            builder.Append("Min Pool Size=").Append(maxSize).Append(endSuffix);
-                        }
-                        else
-                        {
-                            builder.Append("MinPoolSize=").Append(maxSize).Append(endSuffix);
-                        }
-
-                    }
-                }
-                if (Constants.DbType.Mysql.Equals(dbType1))
-                {
-                    builder.Append("AllowLoadLocalInfile=true;");
-                }
+                AbstractSqlDialect dialect = DbDialectFactory.GetInstance(dbType1);
+                DbConnectInfo connectInfo = dialect.GetConnectInfo(catalog, dict);
+                builder.Append(dialect.GetConnectionString(connectInfo));
             }
             else
             {
-                builder.Append(connStr).Append(endSuffix);
+                builder.Append(connStr);
             }
 
             return builder;

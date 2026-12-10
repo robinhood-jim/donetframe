@@ -37,6 +37,7 @@ namespace Frameset.Core.Linq
         protected int ParamCount = 0;
         private bool _isNegated = false;
         private bool _ignoreAlias = false;
+        private char parameterPrefix = '@';
         protected int SkipRows
         {
             get; private set;
@@ -52,7 +53,8 @@ namespace Frameset.Core.Linq
 
         public SqlExpressionVisitor(IAdoDao dao)
         {
-            this._dao = dao;
+            _dao = dao;
+            parameterPrefix = SqlUtils.GetParameterPrefix(dao);
         }
         public void InheritContext(SqlExpressionVisitor parent)
         {
@@ -265,7 +267,7 @@ namespace Frameset.Core.Linq
                     foreach (var val in collectionValue)
                     {
                         ParamCount++;
-                        string paramName = $"@p{ParamCount}";
+                        string paramName = $"{parameterPrefix}p{ParamCount}";
                         Parameters.Add(_dao.GetDialect().WrapParameter(paramName, val ?? DBNull.Value));
                         paramTokens.Add(paramName);
                     }
@@ -608,7 +610,7 @@ namespace Frameset.Core.Linq
                 return;
             }
             ParamCount++;
-            string parameterName = $"@p{ParamCount}";
+            string parameterName = $"{parameterPrefix}p{ParamCount}";
             Parameters.Add(_dao.GetDialect().WrapParameter(parameterName, value));
             AppendToActiveClause(parameterName);
         }

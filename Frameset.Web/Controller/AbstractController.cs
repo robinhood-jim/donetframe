@@ -1,4 +1,5 @@
 ﻿using Frameset.Core.Annotation;
+using Frameset.Core.Exceptions;
 using Frameset.Core.Linq;
 using Frameset.Core.Model;
 using Frameset.Core.Query;
@@ -6,7 +7,6 @@ using Frameset.Core.Query.Dto;
 using Frameset.Core.Service;
 using Frameset.Core.Utils;
 using Microsoft.AspNetCore.Mvc;
-using System.Diagnostics;
 
 namespace Frameset.Web.Controller
 {
@@ -26,7 +26,7 @@ namespace Frameset.Web.Controller
         [NonAction]
         protected JsonResult SaveEntity(object input)
         {
-            Trace.Assert(input != null && _service != null);
+            CheckService();
             bool saveOk = false;
             if (input.GetType() == typeof(V))
             {
@@ -43,7 +43,7 @@ namespace Frameset.Web.Controller
         [NonAction]
         protected JsonResult UpdateEntity(object input)
         {
-            Trace.Assert(input != null && _service != null);
+            CheckService();
             bool saveOk = false;
             if (input.GetType() == typeof(V))
             {
@@ -60,36 +60,40 @@ namespace Frameset.Web.Controller
         [NonAction]
         protected PageDTO<T> QueryPage<T>(PageQuery query)
         {
-            Trace.Assert(_service != null);
+            CheckService();
             return _service.QueryPage<T>(query);
         }
         [NonAction]
         protected PageDTO<T> QueryModelPage<T>(PageQuery query)
         {
-            Trace.Assert(_service != null);
+            CheckService();
             return _service.QueryPage<T>(query);
         }
         [NonAction]
-        protected PageDTO<T> QueryPageLinq<T>(PageQuery query, CustomQueryable<T>? linqQuery) where T : notnull
+        protected PageDTO<T> QueryPageLinq<T>(PageQuery query, IQueryable<T> linqQuery) where T : notnull
         {
-            return _service.QueryPageLinq(query, linqQuery);
+            CheckService();
+            if (linqQuery is CustomQueryable<T> customQuery)
+                return _service.QueryPageLinq(query, customQuery);
+            throw new NotSupportedException("must be CustomQueryable");
         }
         [NonAction]
         protected JsonResult GetEntity(P id)
         {
-            Trace.Assert(_service != null);
+            CheckService();
             V vo = _service.GetById(id);
             return OutputMsg(vo);
         }
         [NonAction]
         protected JsonResult RemoveEntity(P id)
         {
-            Trace.Assert(_service != null);
+            CheckService();
             return OutputMsg(_service.RemoveEntity([id]));
         }
         [NonAction]
         protected JsonResult RemoveEntities(string ids)
         {
+            CheckService();
             List<P> idsArr = [];
             string[] idsStrArr = ids.Split(',');
             foreach (var idStr in idsStrArr)
@@ -97,6 +101,13 @@ namespace Frameset.Web.Controller
                 idsArr.Add((P)Convert.ChangeType(idStr, typeof(P)));
             }
             return OutputMsg(_service.RemoveEntity(idsArr));
+        }
+        private void CheckService()
+        {
+            if (_service == null)
+            {
+                throw new ConfigIncorrectException("service not registered");
+            }
         }
     }
 }

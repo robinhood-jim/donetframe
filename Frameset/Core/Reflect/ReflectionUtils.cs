@@ -10,8 +10,9 @@ namespace Frameset.Core.Reflect
         private static readonly ConcurrentDictionary<(Type, string), Func<object, object?>> _getters = new();
         private static readonly ConcurrentDictionary<(Type, string), Action<object, object?>> _setters = new();
         private static readonly ConcurrentDictionary<(Type, string, Type), Func<object, object, object?>> _oneParamMethods = [];
-        private static readonly ConcurrentDictionary<(Type, string,Type, Type), Func<object, object, object?>> _oneParamGenericMethods = [];
+        private static readonly ConcurrentDictionary<(Type, string, Type, Type), Func<object, object, object?>> _oneParamGenericMethods = [];
         private static readonly ConcurrentDictionary<(Type, string, Type, Type), Func<object, object, object, object?>> _twoParamMethods = [];
+        private static readonly ConcurrentDictionary<Type, Func<object>> _creator = [];
         private const BindingFlags MemberFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         public static Func<object, object?> GetGetter(Type selType, string propName)
         {
@@ -25,7 +26,7 @@ namespace Frameset.Core.Reflect
         {
             return _oneParamMethods.GetOrAdd((selType, methodName, paramType), CreateOneParamMethod);
         }
-        public static Func<object,object,object?> GetOneParamGenericMethod(Type selType, string methodName,Type methodGenericType, Type paramType)
+        public static Func<object, object, object?> GetOneParamGenericMethod(Type selType, string methodName, Type methodGenericType, Type paramType)
         {
             return _oneParamGenericMethods.GetOrAdd((selType, methodName, methodGenericType, paramType), CreateOneParamGenericMethod);
         }
@@ -33,7 +34,16 @@ namespace Frameset.Core.Reflect
         {
             return _twoParamMethods.GetOrAdd((selType, methodName, firstParamType, secondParamType), CreateTwoParamMethod);
         }
-
+        public static Func<object> GetNoParamCreator(Type selType)
+        {
+            return _creator.GetOrAdd(selType, CreateNoParamConstruct);
+        }
+        private static Func<object> CreateNoParamConstruct(Type selType)
+        {
+            NewExpression constructExpression = Expression.New(selType);
+            Expression<Func<object>> lamadaExpression = Expression.Lambda<Func<object>>(constructExpression);
+            return lamadaExpression.Compile();
+        }
         private static Func<object, object?> CreateGetter((Type selType, string Name) key)
         {
             MemberInfo member = GetMember(key.selType, key.Name);
@@ -86,7 +96,7 @@ namespace Frameset.Core.Reflect
             return Expression.Lambda<Func<object, object, object?>>(body, instanceParam, argParam).Compile();
 
         }
-        private static Func<object, object, object?> CreateOneParamGenericMethod((Type selType, string methodName,Type methodGenericType, Type paramType) key)
+        private static Func<object, object, object?> CreateOneParamGenericMethod((Type selType, string methodName, Type methodGenericType, Type paramType) key)
         {
             MethodInfo? methodInfo = key.selType.GetMethod(key.methodName, BindingFlags.Public | BindingFlags.Instance,
                 binder: null,
@@ -140,7 +150,7 @@ namespace Frameset.Core.Reflect
             PropertyInfo? prop = type.GetProperty(name, MemberFlags);
             if (prop != null)
             {
-                if (!prop.CanRead && !prop.CanWrite)
+                if (prop is { CanRead: false, CanWrite: false })
                     throw new InvalidOperationException($"Property '{name}' is inaccessible.");
                 return prop;
             }

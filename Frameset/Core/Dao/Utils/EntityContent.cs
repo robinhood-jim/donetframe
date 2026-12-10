@@ -8,23 +8,13 @@ namespace Frameset.Core.Dao.Utils
 {
     public class EntityContent
     {
-        private string _tableName;
-
-        private string _dsName;
-
-
         public string TableName
         {
-            get => this._tableName;
-            set
-            {
-                this._tableName = value.ToString();
-            }
-        }
+            get; internal set;
+        } = string.Empty;
         public Type EntityType
         {
-            get;
-            set;
+            get; internal set;
         }
         public string? Schema
         {
@@ -33,14 +23,10 @@ namespace Frameset.Core.Dao.Utils
         }
         public string DsName
         {
-            get => this._dsName;
-            set
-            {
-                this._dsName = value.ToString();
-            }
-        }
+            get; internal set;
+        } = string.Empty;
 
-        public List<Type> ParentEntitys
+        public HashSet<Type> ParentEntitys
         {
             get; set;
         } = [];
@@ -48,23 +34,30 @@ namespace Frameset.Core.Dao.Utils
         {
             get; set;
         } = false;
-
+        public List<string> PrimaryKeys
+        {
+            get; internal set;
+        } = [];
+        public Dictionary<string, List<string>> Constraints
+        {
+            get; internal set;
+        } = [];
 
         public EntityContent(Type className, string tableName, string? schema, string? dsName)
         {
             this.EntityType = className;
-            this._tableName = tableName;
+            this.TableName = tableName;
             if (!string.IsNullOrWhiteSpace(schema))
             {
-                this.Schema = schema;
+                Schema = schema;
             }
             if (!string.IsNullOrWhiteSpace(dsName))
             {
-                this._dsName = dsName;
+                DsName = dsName;
             }
             else
             {
-                this._dsName = DbContextFactory.CONTEXTDEFAULTNAME;
+                DsName = DbContextFactory.CONTEXTDEFAULTNAME;
             }
         }
         public string GetTableName()

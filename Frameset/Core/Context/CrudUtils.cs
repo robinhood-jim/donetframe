@@ -48,7 +48,6 @@ namespace Frameset.Core.Context
                         {
                             throw new BaseSqlException("refrence column " + realtionColumn + " not exists!");
                         }
-
                     }
                 }
             }
@@ -262,6 +261,7 @@ namespace Frameset.Core.Context
         internal static int DoDelete(IAdoDao dao, DbCommand command, Type superEntityType, List<object> pkList)
         {
             int effectRow = 0;
+            char prefix = SqlUtils.GetParameterPrefix(dao);
             StringBuilder removeBuilder = new(SqlUtils.GetRemovePkSql(superEntityType));
             StringBuilder idsBuilder = new();
             DbParameter[] parameters = new DbParameter[pkList.Count];
@@ -269,7 +269,7 @@ namespace Frameset.Core.Context
             {
                 for (int i = 0; i < pkList.Count; i++)
                 {
-                    string paramName = "@" + (i + 1).ToString();
+                    string paramName = prefix + (i + 1).ToString();
                     idsBuilder.Append(paramName).Append(',');
                     parameters[i] = dao.GetDialect().WrapParameter(i + 1, pkList[i]);
                 }

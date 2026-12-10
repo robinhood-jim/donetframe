@@ -1,6 +1,7 @@
 ﻿using Flee.PublicTypes;
 using Frameset.Core.Common;
 using Frameset.Core.FileSystem;
+using Frameset.Core.Reflect;
 using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
@@ -32,7 +33,7 @@ public class FleeScriptUtils
         Type modelType = typeof(T);
         context = new ExpressionContext();
         context.Imports.AddType(modelType);
-        context.Variables[objectParameter] = Activator.CreateInstance<T>();
+        context.Variables[objectParameter] = ReflectionUtils.GetNoParamCreator(typeof(T));
         if (!addPackages.IsNullOrEmpty())
         {
             foreach (Type packageType in addPackages)

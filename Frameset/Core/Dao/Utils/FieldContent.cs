@@ -8,48 +8,41 @@ namespace Frameset.Core.Dao.Utils
 {
     public class FieldContent
     {
-        private string _fieldName = null!;
-        private string _propertyName = null!;
         public Type EntityType
         {
-            get; set;
+            get; internal set;
         } = null!;
         public string FieldName
         {
-            get => _fieldName;
-            set
-            {
-                if (string.IsNullOrWhiteSpace(value))
-                {
-                    throw new ArgumentException("fieldName must not be null!");
-                }
-                _fieldName = value;
-            }
-        }
+            get; internal set;
+        } = string.Empty;
         public string PropertyName
         {
-            get => _propertyName;
-            set
-            {
-                if (string.IsNullOrWhiteSpace(value))
-                {
-                    throw new ArgumentException("propertyName must not be null!");
-                }
-                _propertyName = value;
-            }
-        }
+            get; internal set;
+        } = string.Empty;
         public Constants.MetaType DataType
         {
-            get; set;
-
+            get; internal set;
         }
+        public Constants.SqlType ColumnSqlType
+        {
+            get; internal set;
+        }
+        public string DbColumnType
+        {
+            get; internal set;
+        } = string.Empty;
+        public string Comment
+        {
+            get; internal set;
+        } = string.Empty;
         public bool Required
         {
             get; set;
         } = false;
         public FieldInfo FieldInformation
         {
-            get; set;
+            get; internal set;
         } = null!;
         public PropertyInfo PropertyInfo
         {
@@ -62,11 +55,11 @@ namespace Frameset.Core.Dao.Utils
         } = null!;
         public int Precise
         {
-            get; set;
+            get; internal set;
         } = 0;
         public int Scale
         {
-            get; set;
+            get; internal set;
         } = 0;
         public bool IfPrimary
         {
@@ -98,7 +91,7 @@ namespace Frameset.Core.Dao.Utils
         } = 0;
         public Type ParentEntity
         {
-            get; set;
+            get; internal set;
         } = null!;
         public bool IsManyToOne
         {
@@ -110,15 +103,15 @@ namespace Frameset.Core.Dao.Utils
         } = false;
         public string RelationColumn
         {
-            get; set;
+            get; internal set;
         } = string.Empty;
         public Type SubType
         {
-            get; set;
+            get; internal set;
         } = null!;
         public CascadeType Cascade
         {
-            get; set;
+            get; internal set;
         }
         public bool IfLogicColumn
         {
@@ -134,7 +127,7 @@ namespace Frameset.Core.Dao.Utils
         } = Constants.INVALID_INT;
         public string Formula
         {
-            get; set;
+            get; internal set;
         } = string.Empty;
         /// <summary>
         /// Property Getter
@@ -222,6 +215,7 @@ namespace Frameset.Core.Dao.Utils
             content.Scale = scale;
             return this;
         }
+
         public FieldContent Build()
         {
             return content;
@@ -244,6 +238,35 @@ namespace Frameset.Core.Dao.Utils
             content.IfIncrement = ifIncrement;
             return this;
         }
+        public FieldBuilder Comment(string comment)
+        {
+            if (string.IsNullOrWhiteSpace(content.Comment))
+            {
+                content.Comment = comment;
+            }
+            return this;
+        }
+        public FieldBuilder DbColumnType(string dbColumnType)
+        {
+            if (!string.IsNullOrWhiteSpace(dbColumnType))
+            {
+                content.DbColumnType = dbColumnType;
+            }
+            return this;
+        }
+        public FieldBuilder DbSqlType(Constants.SqlType sqlType)
+        {
+            content.ColumnSqlType = sqlType;
+            return this;
+        }
+        public FieldBuilder Length(int length)
+        {
+            if (length > 0)
+            {
+                content.Length = length;
+            }
+            return this;
+        }
         public FieldBuilder NotMapped()
         {
             content.Exist = false;
@@ -253,6 +276,10 @@ namespace Frameset.Core.Dao.Utils
         {
             content.IfComputed = true;
             return this;
+        }
+        public bool IsRelationColumn()
+        {
+            return content.IsManyToOne || content.IsOneToMany;
         }
         public FieldBuilder ManyToOne(ManyToOneAttribute attribute)
         {

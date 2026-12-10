@@ -19,7 +19,7 @@ namespace Frameset.Core.Dao
 {
     public static class DaoUtils
     {
-        internal static void AppendCondition(string queryColumn, object queryParam, Dictionary<string, FieldContent> fieldMap, StringBuilder builder, Dictionary<string, int> duplicateMap, Dictionary<string, object> preparedMap)
+        internal static void AppendCondition(IAdoDao dao, string queryColumn, object queryParam, Dictionary<string, FieldContent> fieldMap, StringBuilder builder, Dictionary<string, int> duplicateMap, Dictionary<string, object> preparedMap)
         {
             if (Constants.IGNOREPARAMS.Contains(queryColumn.ToUpper()))
             {
@@ -36,7 +36,7 @@ namespace Frameset.Core.Dao
                 Trace.Assert(!string.IsNullOrWhiteSpace(queryStr), "");
                 Dictionary<string, object>? dict = JsonSerializer.Deserialize<Dictionary<string, object>>(queryStr);
                 Trace.Assert(dict != null, "");
-                AppendSub(builder, cmpOper, dict, fieldMap, duplicateMap, preparedMap);
+                AppendSub(dao, builder, cmpOper, dict, fieldMap, duplicateMap, preparedMap);
             }
             else
             {
@@ -52,23 +52,25 @@ namespace Frameset.Core.Dao
                     ColumnName = content.FieldName,
                     ColumnType = content.ParamType
                 };
-                JsonElement element = (JsonElement)queryParam;
-                if (element.ValueKind == JsonValueKind.Object)
+                if (queryParam is JsonElement element)
                 {
-                    string? queryStr = queryParam.ToString();
-                    Trace.Assert(!string.IsNullOrWhiteSpace(queryStr), "");
-                    Dictionary<string, object>? paramMap = JsonSerializer.Deserialize<Dictionary<string, object>>(queryStr);
-                    Trace.Assert(paramMap != null, "");
-                    paramMap.TryGetValue("operator", out object? operStr);
-                    if (operStr != null)
+                    if (element.ValueKind == JsonValueKind.Object)
                     {
-                        string? cmpStr = operStr.ToString();
-                        Trace.Assert(!string.IsNullOrWhiteSpace(cmpStr), "");
-                        sqloperator = Constants.Parse(cmpStr);
-                    }
-                    if (paramMap.TryGetValue("values", out object? values))
-                    {
-                        condition.Values = SqlUtils.WrapParameter(content.FieldName, content.ParamType, sqloperator, values);
+                        string? queryStr = element.GetRawText();
+                        Trace.Assert(!string.IsNullOrWhiteSpace(queryStr), "");
+                        Dictionary<string, object>? paramMap = JsonSerializer.Deserialize<Dictionary<string, object>>(queryStr);
+                        Trace.Assert(paramMap != null, "");
+                        paramMap.TryGetValue("operator", out object? operStr);
+                        if (operStr != null)
+                        {
+                            string? cmpStr = operStr.ToString();
+                            Trace.Assert(!string.IsNullOrWhiteSpace(cmpStr), "");
+                            sqloperator = Constants.Parse(cmpStr);
+                        }
+                        if (paramMap.TryGetValue("values", out object? values))
+                        {
+                            condition.Values = SqlUtils.WrapParameter(content.FieldName, content.ParamType, sqloperator, values);
+                        }
                     }
                 }
                 else
@@ -79,15 +81,15 @@ namespace Frameset.Core.Dao
                 }
                 condition.Operator = sqloperator;
 
-                SqlUtils.AppendPreparedSql(condition, preparedMap, builder, duplicateMap, []);
+                SqlUtils.AppendPreparedSql(dao, condition, preparedMap, builder, duplicateMap, []);
             }
         }
-        internal static void AppendSub(StringBuilder builder, string linkOper, Dictionary<string, object> dict, Dictionary<string, FieldContent> fieldMap, Dictionary<string, int> duplicateMap, Dictionary<string, object> preparedMap)
+        internal static void AppendSub(IAdoDao dao, StringBuilder builder, string linkOper, Dictionary<string, object> dict, Dictionary<string, FieldContent> fieldMap, Dictionary<string, int> duplicateMap, Dictionary<string, object> preparedMap)
         {
             builder.Append(" (");
             foreach (var entry in dict)
             {
-                AppendCondition(entry.Key, entry.Value, fieldMap, builder, duplicateMap, preparedMap);
+                AppendCondition(dao, entry.Key, entry.Value, fieldMap, builder, duplicateMap, preparedMap);
                 builder.Append(' ').Append(linkOper).Append(' ');
             }
             builder.Remove(builder.Length - linkOper.Length - 2, linkOper.Length + 2);
@@ -112,11 +114,11 @@ namespace Frameset.Core.Dao
                 command.Parameters.Add(dataMeta.WrapParameter(item.Key, item.Value));
             }
         }
-        internal static void WrapEntity(Dictionary<string, FieldContent> map, FieldContent? content, string propName, object entity, object value)
+        internal static void WrapEntity(Dictionary<string, FieldContent> map, string propName, object entity, object value)
         {
             object realValue = value;
             List<string> propList = map.Keys.ToList();
-            if (HasColumn(propList, propName, out string? dbColName) && !string.IsNullOrWhiteSpace(dbColName) && map.TryGetValue(dbColName, out content) && content != null)
+            if (HasColumn(propList, propName, out string? dbColName) && !string.IsNullOrWhiteSpace(dbColName) && map.TryGetValue(dbColName, out FieldContent? content))
             {
                 if (!Convert.IsDBNull(realValue))
                 {
@@ -145,6 +147,7 @@ namespace Frameset.Core.Dao
         {
             T entity = Activator.CreateInstance<T>();
             Trace.Assert(entity != null);
+            List<string> columns = [];
             for (int col = 0; col < reader.FieldCount; col++)
             {
                 if (ifRetMap)
@@ -156,14 +159,15 @@ namespace Frameset.Core.Dao
                 else
                 {
                     Trace.Assert(methodMap != null);
-                    List<string> columns = methodMap.Keys.ToList();
+                    if (columns.IsNullOrEmpty())
+                        columns = methodMap.Keys.ToList();
                     string columnName = reader.GetName(col);
 
                     if (columnNameFunc != null)
                     {
                         columnName = columnNameFunc.Invoke(col);
                     }
-                    if (DaoUtils.HasColumn(columns, columnName, out string? propName) && !string.IsNullOrWhiteSpace(propName) && methodMap.TryGetValue(propName, out MethodParam? param))
+                    if (HasColumn(columns, columnName, out string? propName) && !string.IsNullOrWhiteSpace(propName) && methodMap.TryGetValue(propName, out MethodParam? param))
                     {
                         if (!Convert.IsDBNull(reader[col]))
                         {
@@ -181,25 +185,22 @@ namespace Frameset.Core.Dao
                 foreach (var item in parameterMap)
                 {
                     object value = item.Value;
-                    if (value != null)
+                    if (value.GetType().IsFundamentalType())
                     {
-                        if (value.GetType().IsFundamentalType())
+                        command.Parameters.Add(_dataMeta.WrapParameter(item.Key, item.Value));
+                    }
+                    else if (value.GetType().IsTypeDictionary())
+                    {
+                        Dictionary<string, object>? dict = value as Dictionary<string, object>;
+                        Trace.Assert(dict != null, "");
+                        foreach (var item1 in dict)
                         {
-                            command.Parameters.Add(_dataMeta.WrapParameter(item.Key, item.Value));
+                            command.Parameters.Add(_dataMeta.WrapParameter(item1.Key, item1.Value));
                         }
-                        else if (value.GetType().IsTypeDictionary())
-                        {
-                            Dictionary<string, object>? dict = value as Dictionary<string, object>;
-                            Trace.Assert(dict != null, "");
-                            foreach (var item1 in dict)
-                            {
-                                command.Parameters.Add(_dataMeta.WrapParameter(item1.Key, item1.Value));
-                            }
-                        }
-                        else
-                        {
-                            command.Parameters.Add(_dataMeta.WrapParameter(item.Key, item.Value));
-                        }
+                    }
+                    else
+                    {
+                        command.Parameters.Add(_dataMeta.WrapParameter(item.Key, item.Value));
                     }
                 }
             }
@@ -241,20 +242,20 @@ namespace Frameset.Core.Dao
         {
             while (reader.Read())
             {
-                dynamic? entity = Activator.CreateInstance(modelType);
+                dynamic? entity = ReflectionUtils.GetNoParamCreator(modelType).Invoke();
                 for (int col = 0; col < reader.FieldCount; col++)
                 {
                     string propName = reader.GetName(col);
                     object value = reader[col];
-                    FieldContent content = map[propName];
-                    DaoUtils.WrapEntity(map, content, propName, entity, value);
+                    WrapEntity(map, propName, entity, value);
                 }
                 retList.Add(entity);
             }
         }
-        internal static string AppendSql(Type entityType, QueryParameter queryParams, out Dictionary<string, object> preparedMap)
+        internal static string AppendSql(IAdoDao dao, Type entityType, QueryParameter queryParams, out Dictionary<string, object> preparedMap)
         {
             StringBuilder builder = new();
+            char perfix = SqlUtils.GetParameterPrefix(dao);
             string? selectPart = null;
             StringBuilder newColumnsBuilder = new();
             StringBuilder havingBuiler = new();
@@ -338,13 +339,13 @@ namespace Frameset.Core.Dao
                             Constants.SqlOperator compareOper = Constants.Parse(operStr);
                             double cmpValue = Convert.ToDouble(dict1["values"].ToString());
 
-                            havingBuiler.Append(funcStr).Append(Constants.OperatorValue(compareOper)).Append('@').Append(columnName).Append(Constants.SQL_AND);
+                            havingBuiler.Append(funcStr).Append(Constants.OperatorValue(compareOper)).Append(perfix).Append(columnName).Append(Constants.SQL_AND);
                             preparedMap.TryAdd(columnName, cmpValue);
                         }
                     }
                     else
                     {
-                        havingBuiler.Append(funcStr).Append('=').Append('@').Append(columnName).Append(Constants.SQL_AND);
+                        havingBuiler.Append(funcStr).Append('=').Append(perfix).Append(columnName).Append(Constants.SQL_AND);
                         preparedMap.TryAdd(columnName, Convert.ToDouble(havingEntry.Value.ToString()));
                     }
                 }
@@ -353,7 +354,7 @@ namespace Frameset.Core.Dao
 
             foreach (var entry in queryParams.Parameters)
             {
-                DaoUtils.AppendCondition(entry.Key, entry.Value, fieldMap, whereBuilder, duplicatedMap, preparedMap);
+                AppendCondition(dao, entry.Key, entry.Value, fieldMap, whereBuilder, duplicatedMap, preparedMap);
                 if (whereBuilder.Length > 0)
                 {
                     whereBuilder.Append(Constants.SQL_AND);
@@ -399,9 +400,9 @@ namespace Frameset.Core.Dao
             propFieldMap.Clear();
             return querySql;
         }
-        internal static object? WrapWithMethodDict(Type targetType, DbDataReader reader, Dictionary<string, MethodParam> methodDict, List<string> columns, Func<string>? columnNameFunc = null)
+        internal static object WrapWithMethodDict(Type targetType, DbDataReader reader, Dictionary<string, MethodParam> methodDict, List<string> columns, Func<string>? columnNameFunc = null)
         {
-            object? instance = Activator.CreateInstance(targetType);
+            object? instance = ReflectionUtils.GetNoParamCreator(targetType).Invoke();
             Trace.Assert(instance != null);
             foreach (var prop in methodDict)
             {

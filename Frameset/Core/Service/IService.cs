@@ -31,7 +31,7 @@ namespace Frameset.Core.Service
         int ExecuteMapper(string nameSpace, string queryId, object queryObject);
         PageDTO<O> QueryPage<O>(PageQuery query);
         PageDTO<V> QueryModelsPage(PageQuery query);
-        PageDTO<O> QueryPageLinq<O>(PageQuery query, CustomQueryable<O>? linqQuery) where O : notnull;
+        PageDTO<O> QueryPageLinq<O>(PageQuery query, CustomQueryable<O> linqQuery) where O : notnull;
         PageDTO<O> QueryPageByCondition<O>(PageQuery? query, FilterCondition condition, Func<V, O>? constructFun = null) where O : notnull;
         List<V> QueryByCondition(FilterCondition condition, PageQuery? query = null);
         DataTable QueryByConditionWithTab(FilterCondition condition, PageQuery? query = null);

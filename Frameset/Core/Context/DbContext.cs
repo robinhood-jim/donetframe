@@ -19,7 +19,6 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
 using System.Data.Common;
-using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -29,7 +28,6 @@ namespace Frameset.Core.Context
 {
     public partial class DbContext : AbstractDbContext
     {
-
         public DbContext(string defaultDs = "core", bool autoScan = true)
         {
             _dsName = defaultDs;
@@ -45,7 +43,7 @@ namespace Frameset.Core.Context
         {
             CrudUtils.RegisterExists(this, models);
         }
-
+        #region Crud
         public override bool SaveEntity<V>(V entity)
         {
             IMetaObjectHandler? handler = GetObjectHandler();
@@ -99,7 +97,6 @@ namespace Frameset.Core.Context
             }
             return -1;
         }
-
         public override bool UpdateEntity<V, P>(V entity)
         {
             Type entityType = typeof(V);
@@ -108,17 +105,21 @@ namespace Frameset.Core.Context
             {
                 throw new BaseSqlException("pk column not found in Model " + typeof(V).Name);
             }
-            object? pkObj = pkColumn.PropertyInfo.GetValue(entity);
-            Trace.Assert(pkObj != null);
+            object? pkObj = pkColumn.Getter.Invoke(entity);
+            if (pkObj == null)
+                throw new ContextException("pk value is null");
+
             P pk = (P)pkObj;
 
             V origin = GetById<V, P>(pk);
-            Trace.Assert(origin != null, "id not found in entity");
+            if (origin == null)
+                throw new ContextException("id not found in entity");
+
             IMetaObjectHandler? handler = GetObjectHandler();
             if (handler != null)
             {
                 Dictionary<string, FieldContent> fieldDict = EntityReflectUtils.GetFieldsMap(entityType);
-                handler.InsertFill(new MetaObject(entity, fieldDict));
+                handler.UpdateFill(new MetaObject(entity, fieldDict));
             }
 
             if (!IsSubmitOnce())
@@ -128,7 +129,7 @@ namespace Frameset.Core.Context
                 UpdateSegment segment = SqlUtils.GetUpdateSegment(GetDao(), origin, entity);
                 if (segment.UpdateRequired)
                 {
-                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), segment.UpdateSql, entity, (command, v) => CrudUtils.DoUpdate(this, GetDao(), command, segment, entity) > 0);
+                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), segment.UpdateSql, entity, (command, _) => CrudUtils.DoUpdate(this, GetDao(), command, segment, entity) > 0);
                 }
                 return false;
             }
@@ -148,7 +149,7 @@ namespace Frameset.Core.Context
                 {
                     IUnitofWork unitofWork = GetUnitofWork();
                     CheckUnitWorkState(unitofWork);
-                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, v) => CrudUtils.DoDelete(GetDao(), command, entityType, pks.Cast<object>().ToList()));
+                    return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, _) => CrudUtils.DoDelete(GetDao(), command, entityType, pks.Cast<object>().ToList()));
                 }
                 GetCurrentUpdateEntry().Delete<V, P>(pks);
                 return pks.Count;
@@ -159,25 +160,29 @@ namespace Frameset.Core.Context
         {
             Type entityType = typeof(V);
             CheckTypeExists(entityType);
+            Tuple<string, List<DbParameter>> tuple =
+                        SqlUtils.GetRemoveCondition(GetDao(), entityType, fieldName, sqlOperator, values);
             if (IsAutoCommit())
             {
-                Tuple<string, List<DbParameter>> tuple =
-                        SqlUtils.GetRemoveCondition(GetDao(), entityType, fieldName, sqlOperator, values);
                 V obj = Activator.CreateInstance<V>();
                 return RepositoryHelper.ExecuteInTransaction(GetDao(), tuple.Item1, obj,
-                        (command, v) => GetDao().Execute(command, tuple.Item1, tuple.Item2.ToArray()));
+                        (command, _) => GetDao().Execute(command, tuple.Item1, tuple.Item2.ToArray()));
             }
-            List<V> list = QueryModelsByField<V>(fieldName, sqlOperator, values);
-            FieldContent pkColumn = EntityReflectUtils.GetPrimaryKey(entityType);
-            List<object?> pkList = list.Select(x => pkColumn.Getter(x)).ToList();
+
             if (!IsSubmitOnce())
             {
                 IUnitofWork unitofWork = GetUnitofWork();
                 CheckUnitWorkState(unitofWork);
-                return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, _) => CrudUtils.DoDelete(GetDao(), command, entityType, pkList.Cast<object>().ToList()));
+                return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), "", Activator.CreateInstance<V>(), (command, _) => GetDao().Execute(command, tuple.Item1, tuple.Item2.ToArray()));
             }
-            GetCurrentUpdateEntry().Delete<V, P>([.. pkList.Cast<P>()]);
-            return pkList.Count;
+            else
+            {
+                List<V> list = QueryModelsByField<V>(fieldName, sqlOperator, values);
+                FieldContent pkColumn = EntityReflectUtils.GetPrimaryKey(entityType);
+                List<object?> pkList = list.Select(x => pkColumn.Getter(x)).ToList();
+                GetCurrentUpdateEntry().Delete<V, P>([.. pkList.Cast<P>()]);
+                return pkList.Count;
+            }
         }
         public override V GetById<V, P>(P pk, bool ignoreLogic = false)
         {
@@ -223,77 +228,49 @@ namespace Frameset.Core.Context
                 throw new BaseSqlException(ex.Message, ex);
             }
         }
+        #endregion
+        #region Query
         public override List<V> QueryByCondition<V>(FilterCondition condition, PageQuery? query = null)
         {
             Type entityType = typeof(V);
             CheckTypeExists(entityType);
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
+            return ExecuteWithCommand((command) =>
             {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, ""))
+                List<V> retList = GetDao().QueryByCondition<V>(command, condition, query);
+                if (!retList.IsNullOrEmpty())
                 {
-                    List<V> retList = GetDao().QueryByCondition<V>(command, condition, query);
-                    if (!retList.IsNullOrEmpty())
+                    if (_entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple))
                     {
-                        if (_entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple))
-                        {
-                            CrudUtils.WrapSubEntity(this, typeof(V), retList, tuple.Item2);
-                        }
+                        CrudUtils.WrapSubEntity(this, typeof(V), retList, tuple.Item2);
                     }
-                    return retList;
                 }
-            }
+                return retList;
+            });
+
         }
         public override DataTable QueryByConditionWithTab<V>(FilterCondition condition, PageQuery? query = null)
         {
             Type entityType = typeof(V);
             CheckTypeExists(entityType);
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, ""))
-                {
-                    return GetDao().QueryByConditionWithTab<V>(command, condition, query);
-                }
-            }
+            return ExecuteWithCommand((command) => GetDao().QueryByConditionWithTab<V>(command, condition, query));
         }
 
         public override List<O> QueryByCondition<V, O>(FilterCondition condition)
         {
             Type entityType = typeof(V);
             CheckTypeExists(entityType);
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, ""))
-                {
-                    return GetDao().QueryByCondition<O>(command, condition);
-                }
-            }
+            return ExecuteWithCommand((command) => GetDao().QueryByCondition<O>(command, condition));
+
         }
         public override List<O> QueryByFields<V, O>(QueryParameter queryParams)
         {
             Type entityType = typeof(V);
             CheckTypeExists(entityType);
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, ""))
-                {
-                    return GetDao().QueryByFields<O>(entityType, command, queryParams);
-                }
-            }
+            return ExecuteWithCommand((command) => GetDao().QueryByFields<O>(entityType, command, queryParams));
         }
         public override List<O> QueryByNamedParameter<O>(string sql, Dictionary<string, object> nameParamter)
         {
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql))
-                {
-                    return GetDao().QueryByNamedParameter<O>(command, nameParamter);
-                }
-            }
+            return ExecuteWithCommand((command) => GetDao().QueryByNamedParameter<O>(command, nameParamter));
         }
         public override List<V> QueryModelsByField<V>(string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null)
         {
@@ -301,8 +278,8 @@ namespace Frameset.Core.Context
             List<V> retList = QueryModelsByFieldSimple<V>(propertyName, oper, values, orderByStr);
             if (!retList.IsNullOrEmpty())
             {
-                _entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple);
-                Trace.Assert(tuple != null, "");
+                if (!_entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple))
+                    throw new ContextException($"{entityType.Name} not registered");
                 CrudUtils.WrapSubEntity(this, typeof(V), retList, tuple.Item2);
             }
             return retList;
@@ -322,39 +299,28 @@ namespace Frameset.Core.Context
             RepositoryHelper.GetQueryParam(GetDao(), query, fieldMap, dbParameters, builder);
             string querySql = GetDao().GetDialect().GeneratePageSql(builder.ToString(), query);
             string countSql = GetDao().GetDialect().GenerateCountSql(builder.ToString());
-
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
+            return ExecuteWithCommand((command) =>
             {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, countSql))
+                command.CommandText = countSql;
+                int totalCount = GetDao().QueryByInt(command, dbParameters);
+                command.CommandText = querySql;
+                List<V> list = GetDao().QueryModelsBySql<V>(command, dbParameters);
+                if (!list.IsNullOrEmpty() &&
+                    _entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple))
                 {
-
-                    int totalCount = GetDao().QueryByInt(command, dbParameters);
-                    command.CommandText = querySql;
-                    List<V> list = GetDao().QueryModelsBySql<V>(command, dbParameters);
-                    if (!list.IsNullOrEmpty() &&
-                        _entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple))
-                    {
-                        CrudUtils.WrapSubEntity(this, typeof(V), list, tuple.Item2);
-                    }
-                    PageDTO<V> ret = new PageDTO<V>(totalCount, query.PageSize, query.CurrentPage, list);
-                    return ret;
+                    CrudUtils.WrapSubEntity(this, typeof(V), list, tuple.Item2);
                 }
-            }
+                PageDTO<V> ret = new PageDTO<V>(totalCount, query.PageSize, query.CurrentPage, list);
+                return ret;
+            });
         }
 
         public override PageDTO<O> QueryPage<V, O>(PageQuery query)
         {
             Type entityType = typeof(V);
             CheckTypeExists(entityType);
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection))
-                {
-                    return GetDao().QueryPage<O>(command, query);
-                }
-            }
+            return ExecuteWithCommand((command) => GetDao().QueryPage<O>(command, query));
+
         }
         public override PageDTO<V> QueryPageByCondition<V>(PageQuery? query, FilterCondition condition)
         {
@@ -363,13 +329,13 @@ namespace Frameset.Core.Context
 
             return CrudUtils.QueryPage<V>(GetDao(), query, builder.ToString(), (command) => ParseParameter(command, queryParameter));
         }
-        public override PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V>? linqQuery)
+        public override PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V> linqQuery)
         {
-            Trace.Assert(linqQuery != null);
             TranslationResult result = linqQuery.Translate();
             return CrudUtils.QueryPage<V>(GetDao(), query, result.CommandText, (command) => command.Parameters.AddRange(result.Parameters.ToArray()));
         }
-
+        #endregion
+        #region Orm Relation
         public override void ManyToOne(Type subType, string fieldName, Type parentType)
         {
             CrudUtils.RegisterExists(this, [subType, parentType]);
@@ -395,7 +361,7 @@ namespace Frameset.Core.Context
                 tuple.Item1.ParentEntitys.Add(parentType);
                 if (dict.TryGetValue(fieldName, out FieldContent? fieldContent))
                 {
-                    fieldContent.IsManyToOne = true;
+                    fieldContent.IsOneToMany = true;
                     fieldContent.ParentEntity = parentType;
                     fieldContent.Cascade = cascadeType;
                     if (EntityReflectUtils.GetRelationMap().TryGetValue(parentType, out Dictionary<Type, string>? childMap))
@@ -413,6 +379,7 @@ namespace Frameset.Core.Context
                 }
             }
         }
+        #endregion
         public override void SaveChanges()
         {
             IUnitofWork? unitofWork;
@@ -428,12 +395,12 @@ namespace Frameset.Core.Context
             }
             unitofWork = GetUnitofWork();
             CheckUnitWorkState(unitofWork);
+            UpdateEntry entry = GetCurrentUpdateEntry();
             try
             {
-                UpdateEntry entry = GetCurrentUpdateEntry();
                 if (!entry.EffectEntrys.IsNullOrEmpty())
                 {
-                    DbConnection connection = unitofWork.GetConnection();
+                    using DbConnection connection = unitofWork.GetConnection();
                     using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
                     command.Transaction = unitofWork.BeginTransaction();
                     int takeAffect = 0;
@@ -447,11 +414,9 @@ namespace Frameset.Core.Context
                     {
                         Log.Debug("Save changes Effect row {EffectRow}", takeAffect);
                     }
-                    entry.EffectEntrys.Clear();
                 }
                 else
                 {
-                    //unitofWork.Commit();
                     Log.Error("no operation contained! Save Change does no effect!");
                 }
             }
@@ -462,6 +427,7 @@ namespace Frameset.Core.Context
             }
             finally
             {
+                entry.EffectEntrys.Clear();
                 unitofWork.Dispose();
             }
         }
@@ -482,17 +448,14 @@ namespace Frameset.Core.Context
                 }
             }
         }
-        protected override void Dispose(bool isDisposed)
+        protected override void Dispose(bool isDisposing)
         {
-            if (isDisposed)
+            if (isDisposing && !isDisposed)
             {
-                base.Dispose(isDisposed);
-                _entityMap.Clear();
-                _entityPkMap.Clear();
-                _fieldContentMap.Clear();
-                _temporaryDsName?.Dispose();
-                _autoCommitStatus?.Dispose();
-                _submitOnceStatus?.Dispose();
+
+                base.Dispose(isDisposing);
+                isDisposed = true;
+                GC.SuppressFinalize(this);
             }
         }
     }

@@ -71,7 +71,7 @@ namespace Frameset.Core.Service
         {
             return dbContext.QueryModelsPage<V>(query);
         }
-        public PageDTO<O> QueryPageLinq<O>(PageQuery query, CustomQueryable<O>? linqQuery) where O : notnull
+        public PageDTO<O> QueryPageLinq<O>(PageQuery query, CustomQueryable<O> linqQuery) where O : notnull
         {
             return dbContext.QueryPageLinq(query, linqQuery);
         }
@@ -137,7 +137,7 @@ namespace Frameset.Core.Service
         }
         public List<O> QueryByFields<O>(QueryParameter queryParameter)
         {
-            return dbContext.QueryByFields<V,O>(queryParameter);
+            return dbContext.QueryByFields<V, O>(queryParameter);
         }
         public PageDTO<O> QueryPageByCondition<O>(PageQuery? query, FilterCondition condition, Func<V, O>? constructFun = null) where O : notnull
         {

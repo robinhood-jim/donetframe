@@ -2,6 +2,7 @@
 using Frameset.Common.FileSystem;
 using Frameset.Core.Common;
 using Frameset.Core.FileSystem;
+using Frameset.Core.Reflect;
 using Frameset.Core.Scripts;
 using Microsoft.IdentityModel.Tokens;
 using System.Diagnostics;
@@ -72,7 +73,7 @@ namespace Frameset.Common.Data.Writer
         {
             if (useDictOutput)
             {
-                dynamic? targetObject = Activator.CreateInstance(dynamicType);
+                dynamic? targetObject = ReflectionUtils.GetNoParamCreator(dynamicType).Invoke();
                 for (int i = 0; i < MetaDefine.ColumnList.Count; i++)
                 {
                     object? retVal = GetValue(value, MetaDefine.ColumnList[i]);

@@ -1,4 +1,6 @@
-﻿namespace Frameset.Core.Dao.Utils
+﻿using System;
+
+namespace Frameset.Core.Dao.Utils
 {
     public class TableLogicColumn
     {
@@ -6,13 +8,13 @@
         {
             get; internal set;
         } = null!;
-        public int ValidValue
+        public object ValidValue
         {
             get; internal set;
-        }
-        public int InvalidValue
+        } = null!;
+        public object InvalidValue
         {
             get; internal set;
-        }
+        } =null!;
     }
 }

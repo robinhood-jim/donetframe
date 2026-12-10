@@ -31,6 +31,88 @@ namespace Frameset.Core.Dao.Meta
         {
             return "AUTO_INCREMENT";
         }
+        public override string GetConnectionString(DbConnectInfo info)
+        {
+            MySqlConnectionStringBuilder builder = new();
+            builder.Add("Server", info.Host);
+            builder.Add("Port", info.Port);
+            builder.Add("User ID", info.UserName);
+            if (!string.IsNullOrWhiteSpace(info.Password))
+                builder.Add("Password", info.Password);
+            if (info.Database != null && !string.IsNullOrWhiteSpace(info.Database))
+                builder.Add("Database", info.Database);
+            AppendPoolingCfg(info, builder);
+            AppendOptions(info, builder);
+            return builder.ConnectionString;
+        }
+        public override List<ColumnMeta> GetMeta(DataTable table)
+        {
+            List<ColumnMeta> retList = [];
+            foreach (DataRow row in table.Rows)
+            {
+                ColumnMeta meta = new();
+                string? columnName = row["COLUMN_NAME"].ToString();
+                if (!string.IsNullOrWhiteSpace(columnName))
+                {
+                    meta.ColumnName = columnName;
+                }
+                string? dataType = row["DATA_TYPE"].ToString();
+                if (!string.IsNullOrWhiteSpace(dataType))
+                {
+                    meta.DataType = dataType;
+                }
+
+                string? columnType = row["COLUMN_TYPE"]?.ToString();
+                if (!string.IsNullOrWhiteSpace(columnType))
+                {
+                    meta.ColumnType = columnType;
+                    if (columnType.Contains('('))
+                    {
+                        int pos = columnType.IndexOf('(');
+                        int endpos = columnType.IndexOf(')');
+                        var remain = columnType.Substring(pos + 1, endpos - pos - 1);
+                        if (remain.Contains(','))
+                        {
+                            var sepInt = remain.Split(',');
+                            if (sepInt.Length >= 2)
+                            {
+                                meta.Scale = Convert.ToInt32(sepInt[0]);
+                                meta.Percise = Convert.ToInt32(sepInt[1]);
+                            }
+                        }
+                        else
+                        {
+                            meta.Length = Convert.ToInt32(remain);
+                        }
+                    }
+                }
+                meta.Nullable = !string.Equals("NO", row["IS_NULLABLE"].ToString(), StringComparison.OrdinalIgnoreCase);
+                if (row["EXTRA"] != DBNull.Value)
+                {
+                    if (string.Equals("auto_increment", row["EXTRA"].ToString(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        meta.IncrementTag = true;
+                    }
+                }
+                if (row["COLUMN_KEY"] != DBNull.Value)
+                {
+                    if (string.Equals("PRI", row["COLUMN_KEY"].ToString(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        meta.PrimaryTag = true;
+                    }
+                }
+                if (row["COLUMN_COMMENT"] != DBNull.Value)
+                {
+                    string? comment = row["COLUMN_COMMENT"].ToString();
+                    if (!string.IsNullOrWhiteSpace(comment))
+                    {
+                        meta.Comment = comment;
+                    }
+                }
+                retList.Add(meta);
+            }
+            return retList;
+        }
         public override long BatchInsert<V>(IAdoDao dao, DbConnection connection, IEnumerable<V> models, CancellationToken token, int batchSize = 10000)
         {
             Type sourceType = typeof(V);

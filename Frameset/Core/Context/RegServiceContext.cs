@@ -1,5 +1,6 @@
 ﻿using Frameset.Core.Annotation;
 using Frameset.Core.Exceptions;
+using Frameset.Core.Reflect;
 using Frameset.Core.Repo;
 using Frameset.Core.Service;
 using Frameset.Core.Utils;
@@ -244,7 +245,7 @@ namespace Frameset.Core.Context
             {
                 if (!targetTypeMap.TryGetValue(wireType, out retObj))
                 {
-                    retObj = Activator.CreateInstance(wireType);
+                    retObj = ReflectionUtils.GetNoParamCreator(wireType).Invoke();
                 }
                 Trace.Assert(retObj != null);
                 //Get Resource Annotation

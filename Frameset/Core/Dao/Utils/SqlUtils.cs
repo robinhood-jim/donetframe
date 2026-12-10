@@ -18,6 +18,7 @@ namespace Frameset.Core.Dao.Utils
         public static InsertSegment GetInsertSegment(IAdoDao dao, BaseEntity vo)
         {
             int pos = 1;
+            char perfix = GetParameterPrefix(dao);
             List<FieldContent> fields = EntityReflectUtils.GetFieldsContent(vo.GetType());
             EntityContent entityContent = EntityReflectUtils.GetEntityInfo(vo.GetType());
             StringBuilder builder = new StringBuilder();
@@ -44,7 +45,7 @@ namespace Frameset.Core.Dao.Utils
                 {
                     if (!content.IfIncrement && !content.IfSequence)
                     {
-                        string paramName = "@val" + pos++;
+                        string paramName = $"{perfix}val" + pos++;
                         columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_POINTSEP);
                         valuesBuilder.Append(paramName).Append(Constants.CHAR_POINTSEP);
                         parameters.Add(dao.GetDialect().WrapParameter(paramName, realVal));
@@ -69,7 +70,7 @@ namespace Frameset.Core.Dao.Utils
                 {
                     if (logicColumn != null && content.FieldName.Equals(logicColumn.FieldName))
                     {
-                        string paramName = "@val" + pos++;
+                        string paramName = $"{perfix}val" + pos++;
                         columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_POINTSEP);
                         valuesBuilder.Append(paramName).Append(Constants.CHAR_POINTSEP);
                         parameters.Add(dao.GetDialect().WrapParameter(paramName, logicColumn.ValidValue));
@@ -93,6 +94,7 @@ namespace Frameset.Core.Dao.Utils
         public static List<DbParameter> ExtractInsertParameter(IAdoDao dao, BaseEntity vo)
         {
             int pos = 1;
+            char perfix = GetParameterPrefix(dao);
             List<DbParameter> parameters = [];
             List<FieldContent> fields = EntityReflectUtils.GetFieldsContent(vo.GetType());
             TableLogicColumn? logicColumn = EntityReflectUtils.GetLogicColumnAndValue(dao, vo.GetType());
@@ -103,7 +105,7 @@ namespace Frameset.Core.Dao.Utils
                 {
                     if (!content.IfIncrement && !content.IfSequence)
                     {
-                        string paramName = "@val" + pos++;
+                        string paramName = $"{perfix}val" + pos++;
                         parameters.Add(dao.GetDialect().WrapParameter(paramName, realVal));
                     }
                 }
@@ -111,7 +113,7 @@ namespace Frameset.Core.Dao.Utils
                 {
                     if (logicColumn != null && content.FieldName.Equals(logicColumn.FieldName))
                     {
-                        string paramName = "@val" + pos++;
+                        string paramName = $"{perfix}val" + pos++;
                         parameters.Add(dao.GetDialect().WrapParameter(paramName, logicColumn.ValidValue));
                     }
                 }
@@ -120,6 +122,7 @@ namespace Frameset.Core.Dao.Utils
         }
         public static string GetInsertBactchSql(IAdoDao dao, Type modelType)
         {
+            char perfix = GetParameterPrefix(dao);
             List<FieldContent> fields = EntityReflectUtils.GetFieldsContent(modelType);
             EntityContent entityContent = EntityReflectUtils.GetEntityInfo(modelType);
             StringBuilder builder = new StringBuilder();
@@ -134,7 +137,7 @@ namespace Frameset.Core.Dao.Utils
                 if (!content.IfIncrement && !content.IfSequence && content.ParamType.IsFundamentalType())
                 {
                     columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_POINTSEP);
-                    valuesBuilder.Append("@" + content.FieldName).Append(Constants.CHAR_POINTSEP);
+                    valuesBuilder.Append(perfix + content.FieldName).Append(Constants.CHAR_POINTSEP);
                 }
             }
             builder.Append(Constants.CHAR_LEFTCLAUSE).Append(columnsBuilder.ToString().Substring(0, columnsBuilder.Length - 1)).Append(") values (")
@@ -145,6 +148,7 @@ namespace Frameset.Core.Dao.Utils
         {
             Trace.Assert(origin.GetType().Equals(update.GetType()), "compare must be same type");
             int pos = 1;
+            char perfix = GetParameterPrefix(dao);
             List<FieldContent> fields = EntityReflectUtils.GetFieldsContent(origin.GetType());
             EntityContent entityContent = EntityReflectUtils.GetEntityInfo(origin.GetType());
             StringBuilder builder = new StringBuilder();
@@ -176,23 +180,23 @@ namespace Frameset.Core.Dao.Utils
                     {
                         if (!realVal.Equals(originVal))
                         {
-                            string paramName = "@val" + pos++;
+                            string paramName = $"{perfix}val" + pos++;
                             columnsBuilder.Append(content.FieldName).Append(Constants.CHAR_EQ).Append(paramName).Append(Constants.CHAR_POINTSEP);
                             parameters.Add(dao.GetDialect().WrapParameter(paramName, realVal));
                         }
                     }
                     else
                     {
-                        whereSegment.Append(" where " + content.FieldName + "=@id");
-                        parameters.Add(dao.GetDialect().WrapParameter("@id", realVal));
+                        whereSegment.Append(" where " + content.FieldName + $"={perfix}id");
+                        parameters.Add(dao.GetDialect().WrapParameter("id", realVal));
                     }
                 }
             }
             TableLogicColumn? logicColumn = EntityReflectUtils.GetLogicColumnAndValue(dao, update.GetType());
             if (logicColumn != null)
             {
-                whereSegment.Append(" and ").Append(logicColumn.FieldName).Append("=@valid");
-                parameters.Add(dao.GetDialect().WrapParameter("@valid", logicColumn.ValidValue));
+                whereSegment.Append(" and ").Append(logicColumn.FieldName).Append($"={perfix}valid");
+                parameters.Add(dao.GetDialect().WrapParameter("valid", logicColumn.ValidValue));
             }
             //仅在有值变化的情况下需要修改
             if (columnsBuilder.Length > 0)
@@ -233,6 +237,7 @@ namespace Frameset.Core.Dao.Utils
         public static Tuple<string, List<DbParameter>> GetRemoveCondition(IAdoDao dao, Type modelType, string fieldName, Constants.SqlOperator oper, object[] values)
         {
             EntityContent entityContent = EntityReflectUtils.GetEntityInfo(modelType);
+            char perfix = GetParameterPrefix(dao);
             TableLogicColumn? logicColumn = EntityReflectUtils.GetLogicColumnAndValue(dao, modelType);
             Dictionary<string, FieldContent> fieldMaps = EntityReflectUtils.GetFieldsMap(modelType);
             if (!fieldMaps.TryGetValue(fieldName, out FieldContent? fieldContent))
@@ -251,7 +256,7 @@ namespace Frameset.Core.Dao.Utils
             {
                 StringBuilder updateBuilder = new();
                 updateBuilder.Append("update ").Append(entityContent.GetTableName()).Append(" set ")
-                    .Append(logicColumn.FieldName).Append("=@invalid where ").Append(logicColumn.FieldName).Append("=@valid");
+                    .Append(logicColumn.FieldName).Append($"={perfix}invalid where ").Append(logicColumn.FieldName).Append($"={perfix}valid");
                 updateBuilder.Append(" and (");
                 List<DbParameter> parameters = [dao.GetDialect().WrapParameter("invalid",logicColumn.InvalidValue),
                     dao.GetDialect().WrapParameter("valid", logicColumn.ValidValue)];
@@ -300,13 +305,14 @@ namespace Frameset.Core.Dao.Utils
         public static Tuple<string, List<object>> GetSelectByIdSql(IAdoDao dao, Type modelType, FieldContent content, object pk, bool ignoreLogic = false)
         {
             List<object> listObjects = [pk];
+            char perfix = GetParameterPrefix(dao);
             StringBuilder selectBuilder = new StringBuilder(GetSelectSql(modelType));
-            selectBuilder.Append(" where ").Append(content.FieldName).Append("=@0");
+            selectBuilder.Append(" where ").Append(content.FieldName).Append($"={perfix}0");
             EntityContent entityContent = EntityReflectUtils.GetEntityInfo(modelType);
             TableLogicColumn? logicColumn = EntityReflectUtils.GetLogicColumnAndValue(dao, modelType);
             if (logicColumn != null && !ignoreLogic)
             {
-                selectBuilder.Append(" and ").Append(logicColumn.FieldName).Append("=@1");
+                selectBuilder.Append(" and ").Append(logicColumn.FieldName).Append($"={perfix}1");
                 listObjects.Add(logicColumn.ValidValue);
             }
             return Tuple.Create(selectBuilder.ToString(), listObjects);
@@ -321,9 +327,10 @@ namespace Frameset.Core.Dao.Utils
             tabBuilder.Append(entityContent.TableName);
             return tabBuilder.ToString();
         }
-        public static void AppendPreparedSql(FilterCondition condition, Dictionary<string, object> valueMap, StringBuilder builder, Dictionary<string, int> duplicatedMap, Dictionary<Type, string> entityAliasMap)
+        public static void AppendPreparedSql(IAdoDao dao, FilterCondition condition, Dictionary<string, object> valueMap, StringBuilder builder, Dictionary<string, int> duplicatedMap, Dictionary<Type, string> entityAliasMap)
         {
             Trace.Assert(!condition.Values.IsNullOrEmpty(), "");
+            char perfix = GetParameterPrefix(dao);
             StringBuilder aliasNameBuilder = new StringBuilder();
             if (!entityAliasMap.IsNullOrEmpty() && entityAliasMap.TryGetValue(condition.TargetEntity.EntityType, out string? aliasName))
             {
@@ -354,7 +361,7 @@ namespace Frameset.Core.Dao.Utils
                 case Constants.SqlOperator.GT:
                     if (!condition.AllArith)
                     {
-                        builder.Append("@" + fieldName);
+                        builder.Append(perfix + fieldName);
                         valueMap.TryAdd(fieldName, ConvertUtil.ParseByType(condition.ColumnType, condition.Values[0]));
                     }
                     else
@@ -364,14 +371,14 @@ namespace Frameset.Core.Dao.Utils
                     break;
                 case Constants.SqlOperator.BT:
                     Trace.Assert(condition.Values.IsNullOrEmpty() && condition.Values.Count >= 2, "");
-                    builder.Append("@" + condition.ColumnName + "From AND @" + condition.ColumnName + "To");
+                    builder.Append(perfix + condition.ColumnName + $"From AND {perfix}" + condition.ColumnName + "To");
                     valueMap.TryAdd(fieldName + "From", ConvertUtil.ParseByType(ColumnType, Values[0]));
                     valueMap.TryAdd(fieldName + "To", ConvertUtil.ParseByType(ColumnType, Values[1]));
                     break;
                 case Constants.SqlOperator.LIKE:
                 case Constants.SqlOperator.LLIKE:
                 case Constants.SqlOperator.RLIKE:
-                    builder.Append("@" + fieldName);
+                    builder.Append(perfix + fieldName);
                     StringBuilder builder1 = new();
                     if (Constants.SqlOperator.LLIKE == Operator)
                     {
@@ -400,7 +407,7 @@ namespace Frameset.Core.Dao.Utils
                     {
                         for (int i = 0; i < Values.Count; i++)
                         {
-                            builder.Append("@" + fieldName + Convert.ToString(i));
+                            builder.Append(perfix + fieldName + Convert.ToString(i));
                             valueMap.TryAdd(fieldName + Convert.ToString(i), ConvertUtil.ParseByType(ColumnType, Values[i]));
                             if (i != Values.Count - 1)
                             {
@@ -410,30 +417,30 @@ namespace Frameset.Core.Dao.Utils
                     }
                     else
                     {
-                        GenerateSubQuery(builder, condition.Conditions, valueMap, duplicatedMap);
+                        GenerateSubQuery(dao, builder, condition.Conditions, valueMap, duplicatedMap);
                     }
                     builder.Append(Constants.CHAR_RIHGTCLAUSE);
                     break;
                 case Constants.SqlOperator.EXISTS:
                 case Constants.SqlOperator.NOTEXISTS:
                     builder.Append(Constants.CHAR_LEFTCLAUSE);
-                    GenerateSubQuery(builder, condition.Conditions, valueMap, duplicatedMap);
+                    GenerateSubQuery(dao, builder, condition.Conditions, valueMap, duplicatedMap);
                     builder.Append(Constants.CHAR_RIHGTCLAUSE);
                     break;
                 default:
-                    builder.Append("@" + fieldName);
+                    builder.Append(perfix + fieldName);
                     valueMap.TryAdd(fieldName, ConvertUtil.ParseByType(ColumnType, Values[0]));
                     break;
 
             }
         }
-        private static void GenerateSubQuery(StringBuilder builder, List<FilterCondition> Conditions, Dictionary<string, object> valueMap, Dictionary<string, int> duplicatedMap)
+        private static void GenerateSubQuery(IAdoDao dao, StringBuilder builder, List<FilterCondition> Conditions, Dictionary<string, object> valueMap, Dictionary<string, int> duplicatedMap)
         {
             if (Conditions.Count == 1)
             {
                 FilterCondition condition = Conditions[0];
                 builder.Append("SELECT").Append(condition.ColumnName).Append(" FROM ").Append(condition.TargetEntity.GetTableName());
-                builder.Append(condition.GeneratePreparedSql(valueMap, duplicatedMap, []));
+                builder.Append(condition.GeneratePreparedSql(dao, valueMap, duplicatedMap, []));
             }
         }
         public static List<object> WrapParameter(string columnName, Type columnType, Constants.SqlOperator sqlOper, object value)
@@ -462,7 +469,16 @@ namespace Frameset.Core.Dao.Utils
             }
             return retList;
         }
-
+        public static char GetParameterPrefix(IAdoDao dao)
+        {
+            char perfix = '@';
+            Constants.DbType dbType = Constants.DbTypeOf(dao.GetDbTypeStr());
+            if (dbType.Equals(Constants.DbType.DB2) || dbType.Equals(Constants.DbType.Oracle))
+            {
+                perfix = ':';
+            }
+            return perfix;
+        }
     }
 
     public class InsertSegment

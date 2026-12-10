@@ -17,11 +17,16 @@
     <LangVersion>default</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <None Remove="Resources\contenttype.properties" />
-  </ItemGroup>
+		<None Remove="Resources\configQuery.xml" />
+		<None Remove="Resources\contenttype.properties" />
+	</ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Resources\contenttype.properties" />
-	
+    <EmbeddedResource Include="Resources\configQuery.xml">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\contenttype.properties">
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <None Include="..\README.md">
@@ -31,6 +36,7 @@
 	  <None Include="..\LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="AdoNetCore.AseClient" Version="0.19.2" PrivateAssets="All" />
     <PackageReference Include="Autofac" Version="8.4.0" PrivateAssets="All" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" PrivateAssets="All" />
     <PackageReference Include="Castle.Core" Version="5.2.1" PrivateAssets="All" />

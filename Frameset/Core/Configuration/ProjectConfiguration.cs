@@ -1,11 +1,13 @@
 ﻿using Frameset.Core.Common;
 using Frameset.Core.Dao;
 using Frameset.Core.Dao.Meta;
+using Frameset.Core.Exceptions;
 using Frameset.Core.Hardware;
 using Frameset.Core.Mapper;
 using Frameset.Core.Raft;
 using Frameset.Core.Reflect;
 using Frameset.Core.Security;
+using Frameset.Core.Utils;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,6 +18,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
+using YamlDotNet.Serialization.NodeTypeResolvers;
 
 namespace Frameset.Core.Configuration
 {
@@ -59,7 +62,8 @@ namespace Frameset.Core.Configuration
 
         public void DoInit()
         {
-            IDeserializer deserializer = new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance).Build();
+            IDeserializer deserializer = new DeserializerBuilder().WithNamingConvention(UnderscoredNamingConvention.Instance)
+                .WithNodeTypeResolver(new YamlTypeResolver(), ls => ls.InsteadOf<DefaultContainersNodeTypeResolver>()).Build();
             if (string.IsNullOrWhiteSpace(yamlPath))
             {
                 yamlPath = AppDomain.CurrentDomain.BaseDirectory + Path.DirectorySeparatorChar + "application.yml";
@@ -107,23 +111,17 @@ namespace Frameset.Core.Configuration
             }
             if (dataSourceDict != null)
             {
-                Dictionary<object, object>? sourceDict = dataSourceDict as Dictionary<object, object>;
+                Dictionary<string, object>? sourceDict = dataSourceDict as Dictionary<string, object>;
                 Trace.Assert(sourceDict != null, "");
                 foreach (var entry in sourceDict)
                 {
                     string? key = entry.Key.ToString();
                     Trace.Assert(!string.IsNullOrWhiteSpace(key));
-                    Dictionary<object, object>? dict1 = entry.Value as Dictionary<object, object>;
-                    Dictionary<string, object> tmpDict = [];
-                    Trace.Assert(dict1 != null, "");
-                    foreach (var pair in dict1)
+                    Dictionary<string, object>? tmpDict = entry.Value as Dictionary<string, object>;
+                    if(!tmpDict!.TryGetValue(DBTYPE, out object? dbTypeObj))
                     {
-                        string? keyStr = pair.Key.ToString();
-                        Trace.Assert(!string.IsNullOrWhiteSpace(keyStr));
-                        tmpDict.TryAdd(keyStr, pair.Value);
+                        throw new ConfigMissingException("missing config dbType");
                     }
-                    tmpDict.TryGetValue(DBTYPE, out object? dbTypeObj);
-                    Trace.Assert(dbTypeObj != null && !string.IsNullOrWhiteSpace(dbTypeObj.ToString()), "missing config dbType");
                     string? dbTypeStr = dbTypeObj.ToString();
                     Trace.Assert(!string.IsNullOrWhiteSpace(dbTypeStr));
                     DAOFactory.RegisterJdbcDao(key, tmpDict, proxyFunc?.Invoke(dbTypeStr));
@@ -133,7 +131,7 @@ namespace Frameset.Core.Configuration
             if (configDict.ContainsKey(FILESYSTEMS))
             {
                 configDict.TryGetValue(FILESYSTEMS, out object? fsParam);
-                Dictionary<object, object>? dict = fsParam as Dictionary<object, object>;
+                Dictionary<string,object>? dict = fsParam as Dictionary<string, object>;
                 if (!useMultipleFileSystem)
                 {
                     Trace.Assert(dict != null);
@@ -145,7 +143,7 @@ namespace Frameset.Core.Configuration
                     foreach (var entry in dict)
                     {
                         string? fsName = entry.Key.ToString();
-                        Dictionary<object, object>? fsDict = entry.Value as Dictionary<object, object>;
+                        Dictionary<string, object>? fsDict = entry.Value as Dictionary<string, object>;
                         Trace.Assert(fsDict != null && !string.IsNullOrWhiteSpace(fsName), "");
                         AddFileSystemConfig(fsName, fsDict);
                     }
@@ -161,12 +159,12 @@ namespace Frameset.Core.Configuration
             }
         }
 
-        private void AddFileSystemConfig(string fsName, Dictionary<object, object> inputDict)
+        private void AddFileSystemConfig(string fsName, Dictionary<string, object> inputDict)
         {
             Dictionary<string, string> targetDict = [];
             foreach (var entry in inputDict)
             {
-                string? key = entry.Key.ToString();
+                string key = entry.Key;
                 string? value = entry.Value.ToString();
                 Trace.Assert(!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(value));
                 targetDict.TryAdd(key, value);
@@ -186,7 +184,7 @@ namespace Frameset.Core.Configuration
                     else
                     {
                         Dictionary<object, object>? targetDict = retConfig as Dictionary<object, object>;
-                        dynamic? retObj = Activator.CreateInstance<T>();
+                        dynamic? retObj = ReflectionUtils.GetNoParamCreator(typeof(T));
                         Dictionary<string, MethodParam> methodDict = AnnotationUtils.ReflectObject(typeof(T));
                         Trace.Assert(targetDict != null, "");
                         foreach (var entry in targetDict)
@@ -224,7 +222,7 @@ namespace Frameset.Core.Configuration
                 //验证license 是否有效，公钥验签
                 if (!LicenseUtils.ValidateLicense())
                 {
-                    Trace.Fail("license faield!");
+                    Trace.Fail("license failed!");
                     client.Dispose();
                     Environment.Exit(1);
                 }

@@ -100,7 +100,7 @@ namespace Frameset.Core.Dao
         /// <param name="command"></param>
         /// 
         /// <returns></returns>
-        List<dynamic> QueryMapper(SqlSelectSegment sqlsegment, Dictionary<string, object> paramMap, string nameSpace, DbCommand command);
+        List<object> QueryMapper(SqlSelectSegment sqlsegment, Dictionary<string, object> paramMap, string nameSpace, DbCommand command);
         string GetCurrentSchema();
         /// <summary>
         /// Doing Action from Query DataReader 
@@ -171,10 +171,11 @@ namespace Frameset.Core.Dao
         /// <param name="logicColumn"></param>
         void SetLogicColumn(string logicColumn);
         string GetLogicColumn();
-        void SetValidValue(int value);
-        int GetValidValue();
-        void SetInvalidValue(int value);
-        int GetInvalidValue();
+        void SetValidValue(object value);
+        object GetValidValue();
+        void SetInvalidValue(object value);
+        object GetInvalidValue();
+        
         /// <summary>
         /// Insert Batch with BulkCopy
         /// </summary>
@@ -198,5 +199,17 @@ namespace Frameset.Core.Dao
         int BatchInsert<T>(DbConnection connection, List<T> list, int batchSize = 1000);
         DbConnection GetConnection();
         DbCommand CreateCommand(DbConnection connection, string sql);
+        bool VerifyTag
+        {
+            get; set;
+        }
+        string Schema
+        {
+            get; set;
+        }
+        string Catalog
+        {
+            get;
+        }
     }
 }

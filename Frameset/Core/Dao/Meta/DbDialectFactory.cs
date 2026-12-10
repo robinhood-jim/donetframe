@@ -1,6 +1,7 @@
 ﻿using Frameset.Core.Common;
 using Frameset.Core.Exceptions;
 using Serilog;
+using System;
 using System.Collections.Generic;
 
 
@@ -17,7 +18,7 @@ namespace Frameset.Core.Dao.Meta
             metaMap.Add(Constants.DbType.DB2, new DB2Dialect());
             metaMap.Add(Constants.DbType.Postgres, new PostgresDialect());
             metaMap.Add(Constants.DbType.ClickHouse, new ClickHouseDialect());
-
+            metaMap.Add(Constants.DbType.Sybase, new SybaseDialect());
         }
         public static AbstractSqlDialect GetInstance(Constants.DbType dbType)
         {
@@ -27,6 +28,10 @@ namespace Frameset.Core.Dao.Meta
             }
             Log.Error("unRegister " + dbType + "!");
             throw new ConfigMissingException("unknow dbType");
+        }
+        public static void Register(Constants.DbType dbType, Func<AbstractSqlDialect> func)
+        {
+            metaMap[dbType] = func.Invoke();
         }
     }
 }

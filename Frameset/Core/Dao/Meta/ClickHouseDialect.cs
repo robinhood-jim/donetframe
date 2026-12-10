@@ -21,7 +21,20 @@ namespace Frameset.Core.Dao.Meta
         public ClickHouseDialect()
         {
         }
-
+        public override string GetConnectionString(DbConnectInfo info)
+        {
+            ClickHouseConnectionStringBuilder builder = new();
+            builder.Add("Server", info.Host);
+            builder.Add("Port", info.Port);
+            builder.Add("Username", info.UserName);
+            if (!string.IsNullOrWhiteSpace(info.Password))
+                builder.Add("Password", info.Password);
+            if (info.Database != null && !string.IsNullOrWhiteSpace(info.Database))
+                builder.Add("Database", info.Database);
+            AppendPoolingCfg(info, builder);
+            AppendOptions(info, builder);
+            return builder.ConnectionString;
+        }
         public override string GeneratePageSql(string baseSql, PageQuery query)
         {
             if (query.PageSize != 0)

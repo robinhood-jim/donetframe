@@ -43,7 +43,8 @@ namespace Frameset.Core.Context
         {
             get; set;
         } = DbContextFactory.CONTEXTDEFAULTNAME;
-
+        protected bool isDisposed = false;
+        #region Executor
         public bool ExecuteOperation(Action<IAdoDao, DbCommand> action)
         {
             IUnitofWork unitofWork = GetUnitofWork();
@@ -73,7 +74,7 @@ namespace Frameset.Core.Context
             {
                 Trace.Assert(!segment.GetType().Equals(typeof(SqlSelectSegment)), "must not select part");
                 Trace.Assert(segment.GetType().IsSubclassOf(typeof(CompositeSegment)), "must be composite part");
-                IUnitofWork? unitofWork = GetUnitofWork();
+                IUnitofWork unitofWork = GetUnitofWork();
                 GetConnectionAndTransaction(unitofWork, out DbConnection connection, out DbTransaction transaction);
 
                 RepositoryHelper.ExecuteMapperBefore(GetDao(), segment, nameSpace, input, out StringBuilder builder, out Dictionary<string, object> paramMap, out bool retMap, out bool returnInsert, out string generateKey, out Dictionary<string, MethodParam>? methodMap);
@@ -87,10 +88,9 @@ namespace Frameset.Core.Context
                 try
                 {
                     using DbCommand command = GetDao().GetDialect().GetDbCommand(connection, builder.ToString(), transaction);
-
                     foreach (var item in paramMap)
                     {
-                        command.Parameters.Add(GetDao().GetDialect().WrapParameter("@" + item.Key, item.Value));
+                        command.Parameters.Add(GetDao().GetDialect().WrapParameter(item.Key, item.Value));
                     }
                     if (returnInsert)
                     {
@@ -125,48 +125,71 @@ namespace Frameset.Core.Context
                     Rollback(unitofWork);
                     throw new BaseSqlException(ex.Message, ex);
                 }
-
                 return ret;
             }
             throw new ConfigMissingException("id " + exeId + " does not found in namespace " + nameSpace);
         }
-
-        public List<dynamic> QueryMapper(string nameSpace, string queryId, object queryObject, List<string>? inputParameters = null)
+        public void DoWithQueryNamed(string sql, Dictionary<string, object> _queryParamter, Action<IDataReader> action, bool doRead = true)
         {
-            AbstractSegment segment = SqlMapperConfigure.GetExecuteSegment(nameSpace, queryId);
-            if (segment != null)
+            ExecuteWithCommand((command) => { GetDao().DoWithQueryNamed(command, sql, _queryParamter, action, doRead); return 1; });
+        }
+        public void DoWithQuery(string sql, object[] objs, Action<IDataReader> action, bool doRead = true)
+        {
+            ExecuteWithCommand((command) => { GetDao().DoWithQuery(command, sql, objs, action, doRead); return 1; });
+        }
+        public int Execute(string sql, DbParameter[] parameters)
+        {
+            IUnitofWork unitofWork = GetUnitofWork();
+            bool autoCommit = IsAutoCommit();
+            GetConnectionAndTransaction(unitofWork, out DbConnection connection, out DbTransaction transaction);
+            int returnVal = -1;
+            LogUtils.Debug($"Execute Sql {sql}");
+            try
             {
-                Trace.Assert(segment.GetType().Equals(typeof(SqlSelectSegment)), "");
-                SqlSelectSegment sqlsegment = (SqlSelectSegment)segment;
-                Dictionary<string, object> paramMap = [];
-
-                if (queryObject.GetType().IsTypeDictionary())
+                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql, transaction);
+                returnVal = GetDao().Execute(command, sql, parameters);
+                if (autoCommit)
                 {
-                    paramMap = (Dictionary<string, object>)queryObject;
-                }
-                else
-                {
-                    ConvertUtil.ToDict(queryObject, paramMap);
-                }
-                if (inputParameters != null && !inputParameters.IsNullOrEmpty())
-                {
-                    foreach (string parameter in inputParameters)
-                    {
-                        paramMap.TryAdd(parameter, null!);
-                    }
-                }
-                string executeSql = segment.ReturnSqlPart(paramMap);
-                LogUtils.Debug($"QueryMapper: {executeSql}");
-                using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-                {
-                    connection.Open();
-                    using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, executeSql))
-                    {
-                        return GetDao().QueryMapper(sqlsegment, paramMap, nameSpace, command);
-                    }
+                    unitofWork.Commit();
                 }
             }
-            throw new ConfigMissingException("id " + queryId + " does not found in namespace " + nameSpace);
+            catch (Exception ex)
+            {
+                Rollback(unitofWork);
+                throw new BaseSqlException(ex.Message, ex);
+            }
+            return returnVal;
+        }
+        #endregion
+        #region Query And Get
+        public List<object> QueryMapper(string nameSpace, string queryId, object queryObject, List<string>? inputParameters = null)
+        {
+            AbstractSegment segment = SqlMapperConfigure.GetExecuteSegment(nameSpace, queryId);
+            if (segment.GetType() != typeof(SqlSelectSegment))
+                throw new ConfigIncorrectException("segment config incorrect!");
+            SqlSelectSegment sqlsegment = (SqlSelectSegment)segment;
+            Dictionary<string, object> paramMap = [];
+
+            if (queryObject.GetType().IsTypeDictionary())
+            {
+                paramMap = (Dictionary<string, object>)queryObject;
+            }
+            else
+            {
+                ConvertUtil.ToDict(queryObject, paramMap);
+            }
+            if (inputParameters != null && !inputParameters.IsNullOrEmpty())
+            {
+                foreach (string parameter in inputParameters)
+                {
+                    paramMap.TryAdd(parameter, null!);
+                }
+            }
+            string executeSql = segment.ReturnSqlPart(paramMap);
+            LogUtils.Debug($"QueryMapper: {executeSql}");
+            return ExecuteWithCommand((command) => GetDao().QueryMapper(sqlsegment, paramMap, nameSpace, command));
+
+
         }
         public CustomQueryable<T> Query<T>() where T : BaseEntity
         {
@@ -182,7 +205,7 @@ namespace Frameset.Core.Context
             _entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple);
             Tuple<string, List<object>> selectSqlTuple = SqlUtils.GetSelectByIdSql(GetDao(), entityType, pkColumn, pk, ignoreLogic);
             List<Dictionary<string, object>> list = QueryBySql(selectSqlTuple.Item1, selectSqlTuple.Item2.ToArray());
-            object? entity = Activator.CreateInstance(entityType);
+            object? entity = ReflectionUtils.GetNoParamCreator(entityType).Invoke();
             Trace.Assert(tuple != null && entity != null);
             CrudUtils.ConstructEntity(list, tuple, entity);
             BaseEntity? baseEntity = entity as BaseEntity;
@@ -217,14 +240,7 @@ namespace Frameset.Core.Context
             if (!fields.IsNullOrEmpty())
             {
                 Tuple<StringBuilder, List<DbParameter>> tuple = RepositoryHelper.QueryModelByFieldBefore(entityType, GetDao(), fields, propertyName, oper, values, orderByStr);
-                using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-                {
-                    connection.Open();
-                    using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, tuple.Item1.ToString()))
-                    {
-                        return GetDao().QueryModelsBySql<V>(command, tuple.Item2);
-                    }
-                }
+                return ExecuteWithCommand((command) => GetDao().QueryModelsBySql<V>(command, tuple.Item2));
             }
             return [];
         }
@@ -235,25 +251,79 @@ namespace Frameset.Core.Context
             if (!fields.IsNullOrEmpty())
             {
                 Tuple<StringBuilder, List<DbParameter>> tuple = RepositoryHelper.QueryModelByFieldBefore(entityType, GetDao(), fields, propertyName, oper, values, orderByStr);
-                using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-                {
-                    connection.Open();
-                    using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, tuple.Item1.ToString()))
-                    {
-                        return GetDao().QueryModelsBySql(entityType, command, tuple.Item2);
-                    }
-                }
+                return ExecuteWithCommand((command) => GetDao().QueryModelsBySql(entityType, command, tuple.Item2), tuple.Item1.ToString());
             }
             return [];
         }
+        public DataTable QueryRetDataTable(string sql, object[] objs)
+        {
+            return ExecuteWithCommand((command) => GetDao().QueryRetDataTable(command, sql, objs), sql);
+        }
+        public DataTable QueryRetDataTable(string sql, Dictionary<string, object> queryDict)
+        {
+            return ExecuteWithCommand((command) => GetDao().QueryRetDataTable(command, sql, queryDict), sql);
+        }
 
+        public List<Dictionary<string, object>> QueryBySql(string sql, object[] values)
+        {
+            return ExecuteWithCommand((command) => GetDao().QueryBySql(command, values), sql);
+        }
+        public int QueryByInt(string sql, List<DbParameter>? dbParameters = null)
+        {
+            IAdoDao queryDao = GetDao();
+            return ExecuteWithCommand((command) => queryDao.QueryByInt(command, dbParameters), sql);
+        }
+        public long QueryByLong(string sql, List<DbParameter>? dbParameters = null)
+        {
+            IAdoDao queryDao = GetDao();
+            return ExecuteWithCommand((command) => queryDao.QueryByLong(command, dbParameters), sql);
+        }
+        #endregion
+        #region Abstract method
+        public abstract V GetById<V, P>(P pk, bool ignoreLogic = false) where V : BaseEntity where P : notnull;
+
+        public abstract long InsertBatch<V>(IEnumerable<V> models, CancellationToken token) where V : BaseEntity;
+
+        public abstract List<V> QueryByCondition<V>(FilterCondition condition, PageQuery? query = null) where V : BaseEntity;
+        public abstract DataTable QueryByConditionWithTab<V>(FilterCondition condition, PageQuery? query = null) where V : BaseEntity;
+        public abstract List<O> QueryByCondition<V, O>(FilterCondition condition) where V : BaseEntity;
+
+        public abstract List<O> QueryByFields<V, O>(QueryParameter queryParams) where V : BaseEntity;
+
+        public abstract List<O> QueryByNamedParameter<O>(string sql, Dictionary<string, object> nameParamter);
+
+        public abstract List<V> QueryModelsByField<V>(string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null) where V : BaseEntity;
+
+        public abstract PageDTO<V> QueryModelsPage<V>(PageQuery query) where V : BaseEntity;
+        public abstract PageDTO<V> QueryPageByCondition<V>(PageQuery? query, FilterCondition condition) where V : BaseEntity;
+        public abstract PageDTO<O> QueryPage<V, O>(PageQuery query) where V : BaseEntity;
+
+        public abstract int RemoveByFields<V, P>(string fieldName, Constants.SqlOperator sqlOperator, object[] values) where V : BaseEntity;
+
+        public abstract int RemoveEntity<V, P>(List<P> pks) where V : BaseEntity where P : notnull;
+
+        //public abstract int RemoveLogic<V, P>(List<P> pks, string logicColumn, int status) where V : BaseEntity where P : notnull;
+        public abstract void SaveChanges();
+
+        public abstract bool SaveEntity<V>(V entity) where V : BaseEntity;
+        public abstract bool UpdateEntity<V, P>(V entity) where V : BaseEntity where P : notnull;
+        public abstract void ManyToOne(Type subType, string fieldName, Type parentType);
+        public abstract void OneToMany(Type parentType, Type subType, string fieldName, string relationColumn, CascadeType cascadeType = CascadeType.DETACH);
+        public abstract int Update<T>(Expression<Func<T, bool>> conditions, Expression<Func<T, T>> generateExpression) where T : BaseEntity;
+        public abstract int Delete<T>(Expression<Func<T, bool>> conditions) where T : BaseEntity;
+        public abstract int Count<T>(Expression<Func<T, bool>> conditions) where T : BaseEntity;
+        public abstract int SaveEntities<V>(List<V> entities) where V : BaseEntity;
+        public abstract int DeleteLogic<T>(Expression<Func<T, bool>> condititions, string logicColumn = "Status") where T : BaseEntity;
+        public abstract PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V> linqQuery) where V : notnull;
+        #endregion
         internal void CheckTypeExists(Type entityType)
         {
             if (!_entityMap.TryGetValue(entityType, out _))
             {
                 throw new BaseSqlException("entityType " + entityType.Name + " not register in Context!");
             }
-            Trace.Assert(entityType.IsSubclassOf(typeof(BaseEntity)), "Type must sub class of BaseEntity");
+            if (!entityType.IsSubclassOf(typeof(BaseEntity)))
+                throw new ContextException("Type must sub class of BaseEntity");
         }
         public void RestoreDs()
         {
@@ -269,8 +339,6 @@ namespace Frameset.Core.Context
             _temporaryDsName = new ThreadLocal<string>(() => _dsName);
             string? value = _temporaryDsName.Value;
         }
-
-
         public string GetDsName()
         {
             if (_temporaryDsName != null && _temporaryDsName.IsValueCreated)
@@ -311,6 +379,9 @@ namespace Frameset.Core.Context
             {
                 _temporaryDsName.Dispose();
             }
+            _temporaryDsName?.Dispose();
+            _autoCommitStatus?.Dispose();
+            _submitOnceStatus?.Dispose();
             _entityMap.Clear();
             _entityPkMap.Clear();
             _fieldContentMap.Clear();
@@ -336,13 +407,17 @@ namespace Frameset.Core.Context
         public void ResetSubmitOnce()
         {
             _submitOnceStatus?.Dispose();
+            ResetCommitStatus();
             _submitOnceStatus = null;
         }
         public void SetSubmitOnce(bool submitOnce)
         {
             _submitOnceStatus = new ThreadLocal<bool>(() => submitOnce);
+            if (submitOnce)
+            {
+                SetAutoCommit(false);
+            }
             bool bval = _submitOnceStatus.Value;
-
         }
         protected bool IsAutoCommit()
         {
@@ -369,103 +444,6 @@ namespace Frameset.Core.Context
             }
             return effectRow;
         }
-        public void DoWithQueryNamed(string sql, Dictionary<string, object> _queryParamter, Action<IDataReader> action, bool doRead = true)
-        {
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
-                GetDao().DoWithQueryNamed(command, sql, _queryParamter, action, doRead);
-            }
-        }
-        public void DoWithQuery(string sql, object[] objs, Action<IDataReader> action, bool doRead = true)
-        {
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
-                GetDao().DoWithQuery(command, sql, objs, action, doRead);
-            }
-        }
-        public DataTable QueryRetDataTable(string sql, object[] objs)
-        {
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
-                return GetDao().QueryRetDataTable(command, sql, objs);
-            }
-        }
-        public DataTable QueryRetDataTable(string sql, Dictionary<string, object> queryDict)
-        {
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
-                return GetDao().QueryRetDataTable(command, sql, queryDict);
-            }
-        }
-
-        public List<Dictionary<string, object>> QueryBySql(string sql, object[] values)
-        {
-            IAdoDao queryDao = GetDao();
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql))
-                {
-                    return queryDao.QueryBySql(command, values);
-                }
-            }
-        }
-        public int Execute(string sql, DbParameter[] parameters)
-        {
-            IUnitofWork unitofWork = GetUnitofWork();
-            bool autoCommit = IsAutoCommit();
-            GetConnectionAndTransaction(unitofWork, out DbConnection connection, out DbTransaction transaction);
-            int returnVal = -1;
-            LogUtils.Debug($"Execute Sql {sql}");
-            try
-            {
-                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql, transaction);
-                returnVal = GetDao().Execute(command, sql, parameters);
-                if (autoCommit)
-                {
-                    unitofWork.Commit();
-                }
-            }
-            catch (Exception ex)
-            {
-                Rollback(unitofWork);
-                throw new NotSupportedException(ex.Message);
-            }
-
-            return returnVal;
-        }
-        public int QueryByInt(string sql, List<DbParameter>? dbParameters = null)
-        {
-            IAdoDao queryDao = GetDao();
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql))
-                {
-                    return queryDao.QueryByInt(command, dbParameters);
-                }
-            }
-        }
-        public long QueryByLong(string sql, List<DbParameter>? dbParameters = null)
-        {
-            IAdoDao queryDao = GetDao();
-            using (DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString()))
-            {
-                connection.Open();
-                using (DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql))
-                {
-                    return queryDao.QueryByLong(command, dbParameters);
-                }
-            }
-        }
         protected IMetaObjectHandler? GetObjectHandler()
         {
             return metaObjectHandler ?? RegServiceContext.GetBean<IMetaObjectHandler>();
@@ -487,42 +465,20 @@ namespace Frameset.Core.Context
                 throw new BaseSqlException(ex.Message, ex);
             }
         }
-
-        public abstract V GetById<V, P>(P pk, bool ignoreLogic = false) where V : BaseEntity where P : notnull;
-
-        public abstract long InsertBatch<V>(IEnumerable<V> models, CancellationToken token) where V : BaseEntity;
-
-        public abstract List<V> QueryByCondition<V>(FilterCondition condition, PageQuery? query = null) where V : BaseEntity;
-        public abstract DataTable QueryByConditionWithTab<V>(FilterCondition condition, PageQuery? query = null) where V : BaseEntity;
-        public abstract List<O> QueryByCondition<V, O>(FilterCondition condition) where V : BaseEntity;
-
-        public abstract List<O> QueryByFields<V, O>(QueryParameter queryParams) where V : BaseEntity;
-
-        public abstract List<O> QueryByNamedParameter<O>(string sql, Dictionary<string, object> nameParamter);
-
-        public abstract List<V> QueryModelsByField<V>(string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null) where V : BaseEntity;
-
-        public abstract PageDTO<V> QueryModelsPage<V>(PageQuery query) where V : BaseEntity;
-        public abstract PageDTO<V> QueryPageByCondition<V>(PageQuery? query, FilterCondition condition) where V : BaseEntity;
-        public abstract PageDTO<O> QueryPage<V, O>(PageQuery query) where V : BaseEntity;
-
-        public abstract int RemoveByFields<V, P>(string fieldName, Constants.SqlOperator sqlOperator, object[] values) where V : BaseEntity;
-
-        public abstract int RemoveEntity<V, P>(List<P> pks) where V : BaseEntity where P : notnull;
-
-        //public abstract int RemoveLogic<V, P>(List<P> pks, string logicColumn, int status) where V : BaseEntity where P : notnull;
-        public abstract void SaveChanges();
-
-        public abstract bool SaveEntity<V>(V entity) where V : BaseEntity;
-        public abstract bool UpdateEntity<V, P>(V entity) where V : BaseEntity where P : notnull;
-        public abstract void ManyToOne(Type subType, string fieldName, Type parentType);
-        public abstract void OneToMany(Type parentType, Type subType, string fieldName, string relationColumn, CascadeType cascadeType = CascadeType.DETACH);
-        public abstract int Update<T>(Expression<Func<T, bool>> conditions, Expression<Func<T, T>> generateExpression) where T : BaseEntity;
-        public abstract int Delete<T>(Expression<Func<T, bool>> conditions) where T : BaseEntity;
-        public abstract int Count<T>(Expression<Func<T, bool>> conditions) where T : BaseEntity;
-        public abstract int SaveEntities<V>(List<V> entities) where V : BaseEntity;
-        public abstract int DeleteLogic<T>(Expression<Func<T, bool>> condititions, string logicColumn = "Status") where T : BaseEntity;
-        public abstract PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V>? linqQuery) where V : notnull;
+        protected O ExecuteWithCommand<O>(Func<DbCommand, O> queryFunc)
+        {
+            using DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString());
+            connection.Open();
+            using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
+            return queryFunc.Invoke(command);
+        }
+        protected O ExecuteWithCommand<O>(Func<DbCommand, O> queryFunc, string sql)
+        {
+            using DbConnection connection = GetDao().GetDialect().GetDbConnection(GetDao().GetConnectString());
+            connection.Open();
+            using DbCommand command = GetDao().GetDialect().GetDbCommand(connection, sql);
+            return queryFunc.Invoke(command);
+        }
         protected void CheckOpen(DbConnection connection)
         {
             if (connection.State != ConnectionState.Open)
@@ -552,7 +508,6 @@ namespace Frameset.Core.Context
             unitofWork.Rollback();
 
         }
-
         protected void GetConnectionAndTransaction(IUnitofWork unitofWork, out DbConnection connection, out DbTransaction transaction)
         {
             transaction = unitofWork.BeginTransaction();

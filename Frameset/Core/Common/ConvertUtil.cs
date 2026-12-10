@@ -23,15 +23,11 @@ namespace Frameset.Core.Common
         public static object ParseByType(Type targetType, object input)
         {
             object? retVal = null;
-            object? source = input;
+            object source = input;
             Trace.Assert(input != null, "must not be null!");
-            if (input.GetType() == typeof(JsonElement))
+            if (input is JsonElement element)
             {
-                source = ((JsonElement)input).GetRawText();
-            }
-            if (source == null)
-            {
-                throw new NotSupportedException();
+                source = element.GetRawText();
             }
             if (targetType.Equals(source.GetType()))
             {
@@ -283,7 +279,7 @@ namespace Frameset.Core.Common
         {
             Trace.Assert(genericType.IsGenericType, "");
             Type constructType = genericType.MakeGenericType(listType);
-            object? obj = Activator.CreateInstance(constructType);
+            object? obj = ReflectionUtils.GetNoParamCreator(constructType).Invoke();
             MethodInfo? info = constructType.GetMethod("Add");
             if (!input.IsNullOrEmpty())
             {

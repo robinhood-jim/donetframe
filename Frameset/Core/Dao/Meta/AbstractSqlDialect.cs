@@ -5,6 +5,7 @@ using Frameset.Core.Model;
 using Frameset.Core.Query;
 using Frameset.Core.Reflect;
 using Frameset.Core.Utils;
+using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using Serilog.Events;
 using System;
@@ -21,7 +22,7 @@ namespace Frameset.Core.Dao.Meta
     public abstract class AbstractSqlDialect : ISqlDialect
     {
         public static readonly string ORDERSTR = "order by";
-
+        internal static char endSuffix = ';';
         public virtual string GetDecimalScript(int scale, int precise)
         {
 
@@ -43,6 +44,96 @@ namespace Frameset.Core.Dao.Meta
         public virtual string GetSqlNextSequenceValue(string sequenceName)
         {
             throw new NotSupportedException();
+        }
+        public virtual string GetConnectionString(DbConnectInfo connectInfo)
+        {
+            throw new NotSupportedException();
+        }
+        public virtual List<ColumnMeta> GetMeta(DataTable table)
+        {
+            throw new NotSupportedException("");
+        }
+        public virtual string GetDefaultScheam()
+        {
+            throw new NotSupportedException("");
+        }
+
+        public DbConnectInfo GetConnectInfo(string catalog, Dictionary<string, object> dict)
+        {
+            Dictionary<string, object> cpDict = [];
+
+            if (dict.TryGetValue(Constants.OPTIONS, out object? optionObj))
+            {
+                Dictionary<string, object>? tmpDic = optionObj as Dictionary<string, object>;
+                cpDict = new(tmpDic!);
+            }
+
+            string host = "localhost";
+            int port = GetDefaultPort(GetDbType());
+            int maxSize = 0;
+            int minSize = 0;
+            string userName = string.Empty;
+            string password = string.Empty;
+            if (dict.TryGetValue("userName", out object? userNameObj))
+            {
+                string? userNameStr = userNameObj.ToString();
+                if (!string.IsNullOrWhiteSpace(userNameStr))
+                    userName = userNameStr;
+            }
+            if (dict.TryGetValue("password", out object? passwordObj))
+            {
+                string? passwdStr = passwordObj.ToString();
+                if (!string.IsNullOrWhiteSpace(passwdStr))
+                    password = passwdStr;
+            }
+            if (dict.TryGetValue("host", out object? hostObj))
+            {
+                string? hostStr = hostObj.ToString();
+                if (!string.IsNullOrWhiteSpace(hostStr))
+                {
+                    host = hostStr;
+                }
+            }
+            if (dict.TryGetValue("port", out object? portObj))
+            {
+                port = Convert.ToInt32(portObj);
+            }
+            if (dict.TryGetValue("maxSize", out object? maxSizeObj))
+            {
+                maxSize = Convert.ToInt32(maxSizeObj);
+            }
+            if (dict.TryGetValue("minSize", out object? minSizeObj))
+            {
+                minSize = Convert.ToInt32(minSizeObj);
+            }
+            return new DbConnectInfo { Host = host, Port = port, UserName = userName, Password = password, Database = catalog, PoolMaxSize = maxSize, PoolMinSize = minSize, Options = cpDict };
+
+        }
+
+        public virtual void AppendPoolingCfg(DbConnectInfo info, DbConnectionStringBuilder builder)
+        {
+            if (info.PoolMaxSize > 0 || info.PoolMinSize > 0)
+            {
+                builder.Add("Pooling", true);
+                if (info.PoolMinSize > 0)
+                {
+                    builder.Add("Min Pool Size", info.PoolMinSize);
+                }
+                if (info.PoolMaxSize > 0)
+                {
+                    builder.Add("Max Pool Size", info.PoolMaxSize);
+                }
+            }
+        }
+        public virtual void AppendOptions(DbConnectInfo info, DbConnectionStringBuilder builder)
+        {
+            if (info.Options != null && !info.Options.IsNullOrEmpty())
+            {
+                foreach (var item in info.Options)
+                {
+                    builder.Add(item.Key, item.Value);
+                }
+            }
         }
 
         public virtual string GenerateFieldDefine(FieldContent content)
@@ -87,8 +178,10 @@ namespace Frameset.Core.Dao.Meta
             int length = content.Length == 0 ? 32 : content.Length;
             return new StringBuilder("VARCHAR(").Append(length).Append(')').ToString();
         }
-        public virtual string GetCharFormat(int length)
+
+        public virtual string GetCharFormat(FieldContent content)
         {
+            int length = content.Length == 0 ? 1 : content.Length;
             return "CHAR(" + length + ")";
         }
         public virtual string GetTimestampFormat(FieldContent content)
@@ -168,7 +261,7 @@ namespace Frameset.Core.Dao.Meta
                     builder.Append(GetLongFormat(content));
                     break;
                 case Constants.MetaType.CHAR:
-                    builder.Append(GetCharFormat(content.Length));
+                    builder.Append(GetCharFormat(content));
                     break;
                 case Constants.MetaType.FLOAT:
                     builder.Append(GetFloatFormat(content));
@@ -210,7 +303,14 @@ namespace Frameset.Core.Dao.Meta
             //builder.Append(",");
             return builder.ToString();
         }
-
+        public virtual Constants.MetaType GetMetaType(string dbColumnType)
+        {
+            return SqlDialectHelper.GetMetaType(dbColumnType.ToLower());
+        }
+        public virtual Constants.SqlType GetSqlType(string dbColumnType)
+        {
+            return SqlDialectHelper.GeSqlType(dbColumnType.ToLower());
+        }
         protected int BatchInsert<T>(IAdoDao dao, DbConnection dbConnection, List<T> entitys, Func<DbDataAdapter, IList<FieldContent>, int> addParameterFunc, int batchSize = 1000)
         {
             CheckTypeExists(typeof(T));
@@ -237,9 +337,9 @@ namespace Frameset.Core.Dao.Meta
                         }
                     }
                 }
+                table.Rows.Add(row);
             }
             DbDataAdapter dataAdapter = GetDataAdapter();
-            //dataAdapter.Fill(table);
 
             String insertBatchSql = SqlUtils.GetInsertBactchSql(dao, typeof(T));
             dataAdapter.InsertCommand = GetDbCommand(dbConnection, insertBatchSql);
@@ -342,11 +442,10 @@ namespace Frameset.Core.Dao.Meta
             return pagingSelect;
         }
 
-        public static int GetDefaultPort(string dbType)
+        public static int GetDefaultPort(Constants.DbType dbType)
         {
-            Constants.DbType dbTypes = Constants.DbTypeOf(dbType);
             int defaultPort = 0;
-            switch (dbTypes)
+            switch (dbType)
             {
                 case Constants.DbType.Mysql:
                     defaultPort = 3306;

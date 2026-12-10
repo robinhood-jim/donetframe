@@ -85,7 +85,7 @@ namespace Frameset.Core.Db
                     parameter = new MySqlParameter("@" + Convert.ToString(pos), value);
                     break;
                 case Constants.DbType.Oracle:
-                    parameter = new OracleParameter("@" + Convert.ToString(pos), value);
+                    parameter = new OracleParameter(":" + Convert.ToString(pos), value);
                     break;
                 case Constants.DbType.Postgres:
                     parameter = new NpgsqlParameter("@" + Convert.ToString(pos), value);
@@ -94,7 +94,7 @@ namespace Frameset.Core.Db
                     parameter = new SqlParameter("@" + Convert.ToString(pos), value);
                     break;
                 case Constants.DbType.DB2:
-                    parameter = new DB2Parameter("@" + Convert.ToString(pos), value);
+                    parameter = new DB2Parameter(":" + Convert.ToString(pos), value);
                     break;
             }
             Trace.Assert(parameter != null);

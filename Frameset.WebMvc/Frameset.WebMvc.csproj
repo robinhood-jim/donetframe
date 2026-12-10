@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Frameset.Tracing\Frameset.Tracing.csproj" />
     <ProjectReference Include="..\Frameset.Web\Frameset.Web.csproj" />
+	<ProjectReference Include="..\Frameset.Common\Frameset.Common.csproj" />
   </ItemGroup>
 
   <ItemGroup>

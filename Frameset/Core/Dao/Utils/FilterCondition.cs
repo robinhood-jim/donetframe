@@ -82,9 +82,7 @@ namespace Frameset.Core.Dao.Utils
             get; set;
         } = null!;
 
-
-
-        public string GeneratePreparedSql(Dictionary<string, object> valueMap, Dictionary<string, int> duplicatedMap, Dictionary<Type, string> entityAliasMap)
+        public string GeneratePreparedSql(IAdoDao dao, Dictionary<string, object> valueMap, Dictionary<string, int> duplicatedMap, Dictionary<Type, string> entityAliasMap)
         {
             StringBuilder builder = new StringBuilder(0);
             bool containParenthesis = false;
@@ -98,7 +96,7 @@ namespace Frameset.Core.Dao.Utils
                         builder.Append('(');
                         containParenthesis = true;
                     }
-                    builder.Append(condition.GeneratePreparedSql(valueMap, duplicatedMap, entityAliasMap));
+                    builder.Append(condition.GeneratePreparedSql(dao, valueMap, duplicatedMap, entityAliasMap));
                     if (string.Equals(Constants.LINK_OR, condition.LinkOper, StringComparison.OrdinalIgnoreCase) && containParenthesis)
                     {
                         builder.Append(')');
@@ -113,7 +111,7 @@ namespace Frameset.Core.Dao.Utils
             else
             {
 
-                SqlUtils.AppendPreparedSql(this, valueMap, builder, duplicatedMap, entityAliasMap);
+                SqlUtils.AppendPreparedSql(dao, this, valueMap, builder, duplicatedMap, entityAliasMap);
 
                 if (!GroupBy.IsNullOrEmpty())
                 {

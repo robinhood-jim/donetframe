@@ -29,6 +29,23 @@ namespace Frameset.Core.Dao.Meta
         {
             return "SELECT NEXT VALUE FOR " + sequenceName + " FROM SYSIBM.SYSDUMMY1";
         }
+        public override string GetConnectionString(DbConnectInfo info)
+        {
+            DB2ConnectionStringBuilder builder = new();
+            string server = info.Port == 0 ? $"{info.Host}:{GetDefaultPort(GetDbType())}" : $"{info.Host}:{info.Port}";
+            builder.Add("Server", server);
+            builder.Add("UID", info.UserName);
+            if (!string.IsNullOrWhiteSpace(info.Password))
+                builder.Add("PWD", info.Password);
+            if (!string.IsNullOrWhiteSpace(info.Database))
+                builder.Add("Database", info.Database);
+            AppendPoolingCfg(info, builder);
+            return builder.ConnectionString;
+        }
+        public override string GetDefaultScheam()
+        {
+            return "dbo";
+        }
         public override long QuerySequenceValue(IAdoDao dao, DbConnection connection, string sequenceName)
         {
             string executeSql = GetSqlCurrentSequenceValue(sequenceName);
@@ -91,7 +108,7 @@ namespace Frameset.Core.Dao.Meta
         }
         public override DbParameter WrapParameter(int pos, object value)
         {
-            return new DB2Parameter("@" + Convert.ToString(pos), value);
+            return new DB2Parameter(":" + Convert.ToString(pos), value);
         }
         public override DbParameter WrapParameter(string column, object value)
         {

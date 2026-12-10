@@ -13,4 +13,5 @@
 	<Var name="RenameEvents" value="true" />
 	<Module file=".\bin\Release\net8.0\Frameset.Core.dll" />
 	<AssemblySearchPath   path="%USERPROFILE%\.nuget\packages\castle.core\5.2.1\lib\net6.0" />
+	<AssemblySearchPath   path="%USERPROFILE%\.nuget\packages\yamldotnet\16.3.0\lib\net8.0" />
 </Obfuscator>

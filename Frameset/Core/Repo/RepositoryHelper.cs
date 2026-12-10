@@ -198,6 +198,7 @@ namespace Frameset.Core.Repo
         }
         public static Tuple<StringBuilder, List<DbParameter>> QueryModelByFieldBefore(Type entityType, IAdoDao dao, List<FieldContent> fields, string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null)
         {
+            char perfix = SqlUtils.GetParameterPrefix(dao);
             List<FieldContent> contents = fields.Where(x =>
                 string.Equals(x.PropertyName, propertyName, StringComparison.OrdinalIgnoreCase)).ToList();
             FieldContent? fielContent = contents.Count > 0 ? contents[0] : null;
@@ -221,7 +222,7 @@ namespace Frameset.Core.Repo
             //add logicColumn in query
             if (logicColumn != null && !propertyName.Equals(logicColumn.FieldName))
             {
-                builder.Append(" and ").Append(logicColumn.FieldName).Append("=@").Append(parameters.Count);
+                builder.Append(" and ").Append(logicColumn.FieldName).Append($"={perfix}").Append(parameters.Count);
                 parameters.Add(dao.GetDialect().WrapParameter(parameters.Count, logicColumn.ValidValue));
             }
             if (!string.IsNullOrWhiteSpace(orderByStr))

@@ -7,6 +7,7 @@ using Npgsql;
 using NpgsqlTypes;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Linq;
 using System.Text;
@@ -40,6 +41,61 @@ namespace Frameset.Core.Dao.Meta
         public override string GetLongFormat(FieldContent content)
         {
             return "int8";
+        }
+        public override string GetConnectionString(DbConnectInfo info)
+        {
+            NpgsqlConnectionStringBuilder builder = new NpgsqlConnectionStringBuilder();
+            builder.Add("Host", info.Host);
+            builder.Add("Port", info.Port);
+            builder.Add("Username", info.UserName);
+            if (!string.IsNullOrWhiteSpace(info.Password))
+                builder.Add("Password", info.Password);
+            if (info.Database != null && !string.IsNullOrWhiteSpace(info.Database))
+                builder.Add("Database", info.Database);
+            AppendPoolingCfg(info, builder);
+            AppendOptions(info, builder);
+            return builder.ConnectionString;
+        }
+        public override List<ColumnMeta> GetMeta(DataTable table)
+        {
+            List<ColumnMeta> retList = [];
+            foreach (DataRow row in table.Rows)
+            {
+                ColumnMeta meta = new();
+                string? columnName = row["COLUMN_NAME"].ToString();
+                if (!string.IsNullOrWhiteSpace(columnName))
+                {
+                    meta.ColumnName = columnName;
+                }
+                string? dataType = row["DATA_TYPE"].ToString();
+                if (!string.IsNullOrWhiteSpace(dataType))
+                {
+                    meta.DataType = dataType;
+                }
+                meta.Nullable = !string.Equals("NO", row["IS_NULLABLE"].ToString(), StringComparison.OrdinalIgnoreCase);
+
+                retList.Add(meta);
+            }
+            return retList;
+        }
+        public override string GetDefaultScheam()
+        {
+            return "public";
+        }
+        public override void AppendPoolingCfg(DbConnectInfo info, DbConnectionStringBuilder builder)
+        {
+            if (info.PoolMaxSize > 0 || info.PoolMinSize > 0)
+            {
+                builder.Add("Pooling", true);
+                if (info.PoolMinSize > 0)
+                {
+                    builder.Add("Minimum Pool Size", info.PoolMinSize);
+                }
+                if (info.PoolMaxSize > 0)
+                {
+                    builder.Add("Maximum Pool Size", info.PoolMaxSize);
+                }
+            }
         }
         public override long QuerySequenceValue(IAdoDao dao, DbConnection connection, string sequenceName)
         {

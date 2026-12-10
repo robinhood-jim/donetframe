@@ -1,5 +1,6 @@
 ﻿using Frameset.Core.Annotation;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Reflection;
@@ -8,7 +9,7 @@ namespace Frameset.Core.Reflect
 {
     public static class AnnotationUtils
     {
-        private static Dictionary<Type, Dictionary<string, MethodParam>> reflectMap = [];
+        private static readonly ConcurrentDictionary<Type, Dictionary<string, MethodParam>> reflectMap = [];
         public static Dictionary<string, MethodParam> ReflectObject(Type targetType)
         {
             if (!reflectMap.TryGetValue(targetType, out Dictionary<string, MethodParam>? dict))

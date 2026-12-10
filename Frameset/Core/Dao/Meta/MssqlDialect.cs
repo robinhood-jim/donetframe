@@ -37,6 +37,50 @@ namespace Frameset.Core.Dao.Meta
         {
             return "SELECT NEXT VALUE for " + sequenceName + " as seqValue";
         }
+        public override string GetDefaultScheam()
+        {
+            return "dbo";
+        }
+        public override string GetConnectionString(DbConnectInfo info)
+        {
+            SqlConnectionStringBuilder builder = new SqlConnectionStringBuilder();
+            string server = info.Port == 0 ? $"{info.Host},{GetDefaultPort(GetDbType())}" : $"{info.Host},{info.Port}";
+            builder.Add("Server", server);
+            builder.Add("User ID", info.UserName);
+            if (!string.IsNullOrWhiteSpace(info.Password))
+                builder.Add("Password", info.Password);
+            if (info.Database != null && !string.IsNullOrWhiteSpace(info.Database))
+                builder.Add("Initial Catalog", info.Database);
+            AppendPoolingCfg(info, builder);
+            AppendOptions(info, builder);
+            return builder.ConnectionString;
+        }
+        public override List<ColumnMeta> GetMeta(DataTable table)
+        {
+            List<ColumnMeta> retList = [];
+            foreach (DataRow row in table.Rows)
+            {
+                ColumnMeta meta = new();
+                string? columnName = row["COLUMN_NAME"].ToString();
+                if (!string.IsNullOrWhiteSpace(columnName))
+                {
+                    meta.ColumnName = columnName;
+                }
+                string? dataType = row["DATA_TYPE"].ToString();
+                if (!string.IsNullOrWhiteSpace(dataType))
+                {
+                    meta.DataType = dataType;
+                }
+                meta.Nullable = !string.Equals("NO", row["IS_NULLABLE"].ToString(), StringComparison.OrdinalIgnoreCase);
+                if (string.Equals(dataType, "numeric", StringComparison.OrdinalIgnoreCase) || string.Equals(dataType, "decimal", StringComparison.OrdinalIgnoreCase))
+                {
+                    meta.Scale = Convert.ToInt32(row["NUMERIC_SCALE"]);
+                    meta.Percise = Convert.ToInt32(row["NUMERIC_PRECISION"]);
+                }
+                retList.Add(meta);
+            }
+            return retList;
+        }
         public override long QuerySequenceValue(IAdoDao dao, DbConnection connection, string sequenceName)
         {
             string executeSql = GetSqlCurrentSequenceValue(sequenceName);

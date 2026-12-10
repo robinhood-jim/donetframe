@@ -14,7 +14,6 @@ using Frameset.Core.Utils;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
@@ -31,10 +30,24 @@ namespace Frameset.Core.Dao
         private readonly string _dbTypeStr = "Mysql";
         private readonly ISqlDialect _dataMeta = null!;
         private readonly Constants.DbType _dbType = Constants.DbType.Mysql;
-        private readonly string _schema = null!;
+        private string _schema = string.Empty;
+        private readonly string _catalog = string.Empty;
         private string _logicColumn = string.Empty;
-        private int _validValue = Constants.VALID_INT;
-        private int _invalidValue = Constants.INVALID_INT;
+        private object _validValue = Constants.VALID_INT;
+        private object _invalidValue = Constants.INVALID_INT;
+        public bool VerifyTag
+        {
+            get; set;
+        } = false;
+        public string Schema
+        {
+            get => _schema;
+            set => _schema = value;
+        }
+        public string Catalog
+        {
+            get => _catalog;
+        }
         #region Construct
         private AdoDao(string connectionStr)
         {
@@ -46,11 +59,11 @@ namespace Frameset.Core.Dao
             _dbType = Constants.DbTypeOf(dbTypeStr);
             _dataMeta = DbDialectFactory.GetInstance(_dbType);
         }
-        internal AdoDao(string dbTypeStr, string schema, string connectionStr) : this(dbTypeStr, connectionStr)
+        internal AdoDao(string dbTypeStr, string catalog, string connectionStr) : this(dbTypeStr, connectionStr)
         {
-            this._schema = schema;
+            this._catalog = catalog;
         }
-        internal AdoDao(string dbTypeStr, string schema, string connectionStr, string logicColumn, object? validValue, object? invalidValue) : this(dbTypeStr, schema, connectionStr)
+        internal AdoDao(string dbTypeStr, string catalog, string connectionStr, string logicColumn, object? validValue, object? invalidValue) : this(dbTypeStr, catalog, connectionStr)
         {
             this._logicColumn = logicColumn;
             if (validValue != null)
@@ -70,9 +83,9 @@ namespace Frameset.Core.Dao
             _dbTypeStr = _dbType.ToString();
             _dataMeta = sqlDialect;
         }
-        internal AdoDao(ISqlDialect sqlDialect, string schema, string connectionStr) : this(sqlDialect, connectionStr)
+        internal AdoDao(ISqlDialect sqlDialect, string catalog, string connectionStr) : this(sqlDialect, connectionStr)
         {
-            this._schema = schema;
+            this._catalog = catalog;
         }
 
         internal AdoDao(ISqlDialect sqlDialect, string schema, string connectionStr, string logicColumn, object? validValue, object? invalidValue) : this(sqlDialect, schema, connectionStr)
@@ -96,19 +109,19 @@ namespace Frameset.Core.Dao
         {
             return _logicColumn;
         }
-        public void SetValidValue(int value)
+        public void SetValidValue(object value)
         {
             _validValue = value;
         }
-        public int GetValidValue()
+        public object GetValidValue()
         {
             return _validValue;
         }
-        public void SetInvalidValue(int value)
+        public void SetInvalidValue(object value)
         {
             _invalidValue = value;
         }
-        public int GetInvalidValue()
+        public object GetInvalidValue()
         {
             return _invalidValue;
         }
@@ -185,9 +198,8 @@ namespace Frameset.Core.Dao
                     return DaoUtils.SimpleQuery(command);
                 }
                 var listType = typeof(List<>).MakeGenericType(targetType);
-                var list = Activator.CreateInstance(listType);
+                var list = ReflectionUtils.GetNoParamCreator(listType).Invoke();
                 var addMethod = listType.GetMethod("Add");
-                Trace.Assert(addMethod != null);
                 using var reader = command.ExecuteReader();
                 List<string> columns = DaoUtils.GetResultColumns(reader);
                 while (reader.Read())
@@ -215,7 +227,7 @@ namespace Frameset.Core.Dao
                         Dictionary<string, MethodParam> methodDict = AnnotationUtils.ReflectObject(targetType);
                         instance = DaoUtils.WrapWithMethodDict(targetType, reader, methodDict, columns);
                     }
-                    addMethod.Invoke(list, [instance]);
+                    addMethod?.Invoke(list, [instance]);
                 }
                 Trace.Assert(list != null);
                 return list;
@@ -262,8 +274,8 @@ namespace Frameset.Core.Dao
             }
             string countSql = _dataMeta.GenerateCountSql(querySql);
             command.CommandText = countSql;
-            DaoUtils.AppendParameters(command, _dataMeta, query.Parameters);
             int count = QueryByInt(command);
+            query.Total = count;
             PageDTO<V> ret = new(count, query.PageSize, query.CurrentPage);
             string pageSql = _dataMeta.GeneratePageSql(querySql, query);
             Type retType = typeof(V);
@@ -321,17 +333,27 @@ namespace Frameset.Core.Dao
             using DbDataReader reader = DaoUtils.QueryRetReaderByCondition(this, command, condition, builder, queryParameter, query);
             DataTable table = new DataTable();
             table.Load(reader);
+            Dictionary<string, FieldContent> fields = EntityReflectUtils.GetFieldsMap(typeof(V));
+            List<string> columns = fields.Keys.ToList();
+            for (int i = 0; i < table.Columns.Count; i++)
+            {
+                string columnName = table.Columns[i].ColumnName;
+                if (DaoUtils.HasColumn(columns, columnName, out string? selColumn) && !string.IsNullOrWhiteSpace(selColumn) && fields.TryGetValue(selColumn, out FieldContent? content) && !string.IsNullOrWhiteSpace(content.Comment))
+                {
+                    table.Columns[i].Caption = content.Comment;
+                }
+            }
             return table;
         }
         public List<O> QueryByFields<O>(Type entityType, DbCommand command, QueryParameter queryParams)
         {
-            string querySql = DaoUtils.AppendSql(entityType, queryParams, out Dictionary<string, object> preparedMap);
+            string querySql = DaoUtils.AppendSql(this, entityType, queryParams, out Dictionary<string, object> preparedMap);
             command.CommandText = querySql;
             bool ifRetMap = false;
             var retList = new List<O>();
             Type retType = typeof(O);
             Dictionary<string, MethodParam>? methodMap = null;
-            if (retType == typeof(Dictionary<string, object>))
+            if (retType.IsTypeDictionary())
             {
                 ifRetMap = true;
             }
@@ -348,7 +370,7 @@ namespace Frameset.Core.Dao
             return retList;
         }
 
-        public List<dynamic> QueryMapper(SqlSelectSegment sqlsegment, Dictionary<string, object> paramMap, string nameSpace, DbCommand command)
+        public List<object> QueryMapper(SqlSelectSegment sqlsegment, Dictionary<string, object> paramMap, string nameSpace, DbCommand command)
         {
             string rsMap = sqlsegment.ResultMap;
             ResultMap? map = SqlMapperConfigure.GetResultMap(nameSpace, rsMap);
@@ -366,22 +388,16 @@ namespace Frameset.Core.Dao
                 methodMap = AnnotationUtils.ReflectObject(retType);
             }
             DaoUtils.AppendParameters(command, _dataMeta, paramMap);
-            var listType = typeof(List<>).MakeGenericType(retType);
-            dynamic? retList = Activator.CreateInstance(listType);
+            List<object> retList = new List<object>();
             using DbDataReader reader = command.ExecuteReader();
             while (reader.Read())
             {
-                Dictionary<string, object>? dict = null;
+                Dictionary<string, object> dict = [];
                 object? ret = null;
-                if (retMap)
+                if (!retMap)
                 {
-                    dict = [];
+                    ret = ReflectionUtils.GetNoParamCreator(retType).Invoke();
                 }
-                else
-                {
-                    ret = Activator.CreateInstance(retType);
-                }
-                //Trace.Assert(ret != null);
                 for (int col = 0; col < reader.FieldCount; col++)
                 {
                     string columnName = reader.GetName(col);
@@ -409,17 +425,22 @@ namespace Frameset.Core.Dao
                 }
                 if (retMap)
                 {
-                    retList?.Add(dict);
+                    if (dict.IsNullOrEmpty())
+                    {
+                        throw new DaoException("result is empty");
+                    }
+                    retList.Add(dict);
                 }
                 else
                 {
-                    dynamic? tmp = Convert.ChangeType(ret, retType);
-                    retList?.Add(tmp);
+                    if (ret == null)
+                    {
+                        throw new DaoException("result is empty");
+                    }
+                    retList.Add(ret);
                 }
             }
-            IEnumerable? enumerable = retList as IEnumerable;
-            Trace.Assert(enumerable != null);
-            return enumerable.Cast<dynamic>().ToList();
+            return retList;
         }
         public void DoWithQuery(DbCommand command, string sql, object[] obj, Action<IDataReader> action, bool doRead = true)
         {
@@ -504,6 +525,7 @@ namespace Frameset.Core.Dao
             else
                 action.Invoke(reader);
         }
+
         public CustomQueryable<T> Query<T>() where T : BaseEntity
         {
             return new CustomQueryable<T>(this);
@@ -520,6 +542,7 @@ namespace Frameset.Core.Dao
         #region Crud
         public bool SaveEntity(DbCommand command, BaseEntity model, InsertSegment segment)
         {
+            command.Parameters.Clear();
             command.Parameters.AddRange(segment.Parameters.ToArray());
             command.CommandText = segment.InsertSql;
             if (segment.Increment || segment.Sequence)
@@ -529,12 +552,12 @@ namespace Frameset.Core.Dao
                 {
                     segment.GenKeySetter(model, ConvertUtil.ParseByType(segment.GenKeyType, genId));
                 }
+                return true;
             }
             else
             {
-                command.ExecuteNonQuery();
+                return command.ExecuteNonQuery() > 0;
             }
-            return true;
         }
         public int SaveEntities<V>(DbCommand command, List<V> models) where V : BaseEntity
         {
@@ -549,12 +572,14 @@ namespace Frameset.Core.Dao
         public bool UpdateEntity(DbCommand command, UpdateSegment segment)
         {
             LogUtils.Debug($"execute Update Sql {segment.UpdateSql}");
+            command.Parameters.Clear();
             command.CommandText = segment.UpdateSql;
             command.Parameters.AddRange(segment.Parameters.ToArray());
-            return command.ExecuteNonQuery() == 1;
+            return command.ExecuteNonQuery() >= 1;
         }
         public int Execute(DbCommand command, string sql, DbParameter[] parameters)
         {
+            command.Parameters.Clear();
             command.Parameters.AddRange(parameters);
             command.CommandText = sql;
             return command.ExecuteNonQuery();
@@ -568,19 +593,16 @@ namespace Frameset.Core.Dao
                 : SqlUtils.GetSelectSql(typeof(V)));
 
             builder.Append("where ");
-            builder.Append(condition.GeneratePreparedSql(queryParameter, [], []));
+            builder.Append(condition.GeneratePreparedSql(this, queryParameter, [], []));
             if (Log.IsEnabled(Serilog.Events.LogEventLevel.Debug))
             {
                 Log.Debug("using Query {Query}", builder.ToString());
             }
         }
-        public int ExecuteMapper(CompositeSegment segment, string nameSpace, string executeId, DbCommand command, Dictionary<string, object> paramMap)
-        {
-            return command.ExecuteNonQuery();
-        }
+
         public long InsertBatch(DbConnection connection, string schema, string tableName, List<DataSetColumnMeta> metas, IEnumerable<Dictionary<string, object>> models, CancellationToken token, int batchSize = 10000)
         {
-            return GetDialect().BatchInsert(this, connection, schema, tableName, metas, models, token);
+            return GetDialect().BatchInsert(this, connection, schema, tableName, metas, models, token, batchSize);
         }
         public int BatchInsert<T>(DbConnection connection, List<T> list, int batchSize = 1000)
         {
@@ -591,6 +613,7 @@ namespace Frameset.Core.Dao
         {
             return _connectionStr;
         }
+
 
         public string GetDbTypeStr()
         {
@@ -606,8 +629,13 @@ namespace Frameset.Core.Dao
         }
         public string GetCurrentSchema()
         {
-            return _schema;
+            if(!string.IsNullOrWhiteSpace(_schema))
+                return _schema;
+            if (_dbType == Constants.DbType.Mysql)
+                return _catalog;
+            return _dataMeta.GetDefaultScheam();
         }
+       
         public DbParameter WrapParameter(string key, object value)
         {
             return _dataMeta.WrapParameter(key, value);

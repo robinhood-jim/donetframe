@@ -146,7 +146,7 @@ namespace Frameset.Core.Repo
                 {
                     return deleteFunc.Invoke(pks);
                 }
-
+                char prefix = SqlUtils.GetParameterPrefix(GetDao());
                 EntityContent entityContent = EntityReflectUtils.GetEntityInfo(entityType);
                 TableLogicColumn? logicColumn = EntityReflectUtils.GetLogicColumnAndValue(dao, entityType);
                 if (logicColumn == null)
@@ -158,7 +158,7 @@ namespace Frameset.Core.Repo
                     {
                         for (int i = 0; i < pks.Count; i++)
                         {
-                            string paramName = "@" + (i + 1).ToString();
+                            string paramName = prefix + (i + 1).ToString();
                             idsBuilder.Append(paramName).Append(',');
                             parameters[i] = GetDao().GetDialect().WrapParameter(i + 1, pks[i]);
                         }
@@ -177,8 +177,8 @@ namespace Frameset.Core.Repo
                     FieldContent? fieldContent = EntityReflectUtils.GetFieldsContent(entityType).Find(x => x.IfPrimary);
                     Trace.Assert(fieldContent != null, "");
                     updateBuilder.Append("update ").Append(entityContent.GetTableName()).Append(" set ")
-                        .Append(logicColumn.FieldName).Append("=@invalid where ").Append(logicColumn.FieldName)
-                        .Append("=@valid");
+                        .Append(logicColumn.FieldName).Append($"={prefix}invalid where ").Append(logicColumn.FieldName)
+                        .Append($"={prefix}valid");
                     updateBuilder.Append(" and ").Append(fieldContent.FieldName).Append(" in (");
                     List<DbParameter> parameters =
                     [
@@ -187,7 +187,7 @@ namespace Frameset.Core.Repo
                     ];
                     for (int i = 0; i < pks.Count; i++)
                     {
-                        string paramName = "@" + (i + 1).ToString();
+                        string paramName = prefix + (i + 1).ToString();
                         updateBuilder.Append(paramName).Append(',');
                         parameters.Add(GetDao().GetDialect().WrapParameter(i + 1, pks[i]));
                     }
@@ -210,6 +210,7 @@ namespace Frameset.Core.Repo
         public int RemoveByFields(string fieldName, Constants.SqlOperator sqlOperator, object[] values)
         {
             EntityContent entityContent = EntityReflectUtils.GetEntityInfo(entityType);
+            char prefix = SqlUtils.GetParameterPrefix(GetDao());
             Dictionary<string, FieldContent> fieldContents = EntityReflectUtils.GetFieldsMap(entityType);
             TableLogicColumn? logicColumn = EntityReflectUtils.GetLogicColumnAndValue(dao, entityType);
             try
@@ -235,8 +236,8 @@ namespace Frameset.Core.Repo
                 {
                     StringBuilder updateBuilder = new();
                     updateBuilder.Append("update ").Append(entityContent.GetTableName()).Append(" set ")
-                        .Append(logicColumn.FieldName).Append("=@invalid where ").Append(logicColumn.FieldName)
-                        .Append("=@valid");
+                        .Append(logicColumn.FieldName).Append($"={prefix}invalid where ").Append(logicColumn.FieldName)
+                        .Append($"={prefix}valid");
                     updateBuilder.Append(" and (");
                     List<DbParameter> parameters =
                     [
@@ -263,6 +264,7 @@ namespace Frameset.Core.Repo
 
         public int RemoveLogic(IList<P> pks, string logicColumn, int status)
         {
+            char perfix = SqlUtils.GetParameterPrefix(GetDao());
             if (!pks.IsNullOrEmpty())
             {
                 StringBuilder builder = new StringBuilder("update ").Append(SqlUtils.GetTableWithSchema(content))
@@ -273,7 +275,7 @@ namespace Frameset.Core.Repo
                 DbParameter[] parameters = new DbParameter[pks.Count];
                 for (int i = 0; i < pks.Count; i++)
                 {
-                    string paramName = "@" + (i + 1).ToString();
+                    string paramName = perfix + (i + 1).ToString();
                     idsBuilder.Append(paramName).Append(',');
                     parameters[i] = GetDao().GetDialect().WrapParameter(i + 1, pks[i]);
                 }
@@ -487,7 +489,7 @@ namespace Frameset.Core.Repo
             {
                 foreach (var item in paramMap)
                 {
-                    command.Parameters.Add(GetDao().GetDialect().WrapParameter("@" + item.Key, item.Value));
+                    command.Parameters.Add(GetDao().GetDialect().WrapParameter(item.Key, item.Value));
                 }
 
                 if (returnInsert)

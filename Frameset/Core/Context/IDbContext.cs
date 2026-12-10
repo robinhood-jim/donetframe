@@ -79,7 +79,7 @@ namespace Frameset.Core.Context
         /// <param name="queryObject"></param>
         /// <param name="inputParameters"></param>
         /// <returns></returns>
-        List<dynamic> QueryMapper(string nameSpace, string queryId, object queryObject, List<string>? inputParameters = null);
+        List<object> QueryMapper(string nameSpace, string queryId, object queryObject, List<string>? inputParameters = null);
         /// <summary>
         /// Execute with Mybatis like configuration
         /// </summary>
@@ -114,7 +114,7 @@ namespace Frameset.Core.Context
         /// <param name="query"></param>
         /// <param name="linqQuery"></param>
         /// <returns></returns>
-        PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V>? linqQuery) where V : notnull;
+        PageDTO<V> QueryPageLinq<V>(PageQuery query, CustomQueryable<V> linqQuery) where V : notnull;
         /// <summary>
         /// For WinForm query return DataTable
         /// </summary>

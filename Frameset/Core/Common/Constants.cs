@@ -14,7 +14,13 @@ namespace Frameset.Core.Common
             DB2,
             SqlServer,
             Sybase,
-            ClickHouse
+            ClickHouse,
+            Informix,
+            Greenplum,
+            SybaseIq,
+            SqlLite,
+            Access,
+            H2
         }
         public enum MetaType
         {
@@ -33,6 +39,36 @@ namespace Frameset.Core.Common
             BLOB,
             NUMERIC,
             FORMULA
+        }
+        public enum SqlType
+        {
+            NONE = -1,
+            SMALLINT = 1,
+            INTEGER,
+            BIGINT,
+            REAL,
+            FLOAT,
+            DOUBLE,
+            DECIMAL,
+            NUMERIC,
+            CHAR,
+            NCHAR,
+            VARCHAR,
+            NVARCHAR,
+            VARBINARY,
+            BINARY,
+            CLOB,
+            NCLOB,
+            BLOB,
+            BOOLEAN,
+            DATETIME,
+            TIMESTAMP,
+            ARRAY,
+            LONGVARCHR,
+            LONGVARBINARY,
+            LONGNVARCHAR,
+            JSON,
+            XML
         }
         public enum SqlOperator
         {
@@ -396,6 +432,9 @@ namespace Frameset.Core.Common
         public static readonly char CHAR_EQ = '=';
         public static readonly char CHAR_AT = '@';
         public static readonly char CHAR_PERCENT = '%';
+        public static readonly string VERIFYMETADATA = "verifyMeta";
+        public static readonly string OPTIONS = "options";
+        public static readonly string SCHEMA = "schema";
 
         public static readonly List<string> IGNOREPARAMS = [WHERECAUSE, HAVING, GROUPBY, ORDERBY, SELECTCOLUMS, NEWCOLUMN];
         public static readonly List<string> SQLFUNCTIONS = [SUM, AVG, MAX, MIN, CASE, CONCAT, "UPPER", "LOWER", "LEN", "ROUND", "SUBSTR", "NOW", "SYSDATE", "FORMAT", "EXP", "TRIM", "LTRIM", "RTIME", "DATE", "MONTH", "DAY", "TO_DATE", "COALESCE", "CAST"];

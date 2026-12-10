@@ -1,4 +1,5 @@
 ﻿using Frameset.Core.Common;
+using Frameset.Core.Dao;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
 using Frameset.Core.Model;
@@ -34,6 +35,7 @@ namespace Frameset.Core.Sql
         private readonly StringBuilder sqlBuilder = new();
         private FilterCondition filterCondition = null!;
         private FilterCondition havingConditon = null!;
+        private IAdoDao dao = null!;
         public SqlParameter QueryParamters
         {
             get; protected set;
@@ -44,6 +46,11 @@ namespace Frameset.Core.Sql
         public static SqlBuilder NewBuilder()
         {
             return new SqlBuilder();
+        }
+        public SqlBuilder WithAdo(IAdoDao dao)
+        {
+            this.dao = dao;
+            return this;
         }
         public SqlBuilder AliasEntity(Type entityType, string aliasName)
         {
@@ -342,7 +349,7 @@ namespace Frameset.Core.Sql
             //where
             if (filterCondition != null)
             {
-                whereBuilder.Append(filterCondition.GeneratePreparedSql(QueryParamters.QueryParams, QueryParamters.DuplicatedMap, entityAliasMap));
+                whereBuilder.Append(filterCondition.GeneratePreparedSql(dao, QueryParamters.QueryParams, QueryParamters.DuplicatedMap, entityAliasMap));
             }
             if (!inSubQuerys.IsNullOrEmpty())
             {
@@ -369,7 +376,7 @@ namespace Frameset.Core.Sql
             if (havingConditon != null)
             {
                 sqlBuilder.Append(Constants.SQL_HAVING);
-                sqlBuilder.Append(havingConditon.GeneratePreparedSql(QueryParamters.QueryParams, QueryParamters.DuplicatedMap, entityAliasMap));
+                sqlBuilder.Append(havingConditon.GeneratePreparedSql(dao, QueryParamters.QueryParams, QueryParamters.DuplicatedMap, entityAliasMap));
             }
             //order by
             if (orderByBuilder.Length > 0)

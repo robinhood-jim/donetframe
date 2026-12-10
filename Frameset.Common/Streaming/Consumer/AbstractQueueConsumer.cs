@@ -92,11 +92,9 @@ namespace Frameset.Common.Streaming.Consumer
             GenericRecord genericRecord = dreader.Read(record, decoder);
             if (genericRecord != null)
             {
-                dynamic? retObj = Activator.CreateInstance<T>();
+                dynamic? retObj = ReflectionUtils.GetNoParamCreator(typeof(T)).Invoke();
                 if (retObj != null)
                 {
-
-
                     int pos = 0;
                     foreach (var entry in methodMap)
                     {

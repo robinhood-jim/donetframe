@@ -3,6 +3,7 @@ using Frameset.Core.Dao.Utils;
 using Frameset.Core.FileSystem;
 using Frameset.Core.Query;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Text;
 using System.Threading;
@@ -31,7 +32,7 @@ public interface ISqlDialect
     string GenerateCountSql(string inputSql);
     string GeneratePageSql(string baseSql, PageQuery query);
     string GetVarcharFormat(FieldContent content);
-    string GetCharFormat(int length);
+    string GetCharFormat(FieldContent content);
     string GetTimestampFormat(FieldContent content);
     long BatchInsert<V>(IAdoDao dao, DbConnection connection, IEnumerable<V> models, CancellationToken token, int batchSize = 10000) where V : notnull;
     long BatchInsert(IAdoDao dao, DbConnection connection, string schema, string tableName,
@@ -55,4 +56,9 @@ public interface ISqlDialect
     Constants.DbType GetDbType();
     string GetTruncateTableStatement(string tableName);
     int BatchInsert<T>(IAdoDao dao, DbConnection dbConnection, List<T> entitys, int batchSize = 1000);
+    DbConnectInfo GetConnectInfo(string schema, Dictionary<string, object> dict);
+    string GetConnectionString(DbConnectInfo connectInfo);
+    List<ColumnMeta> GetMeta(DataTable table);
+    Constants.SqlType GetSqlType(string dbColumnType);
+    string GetDefaultScheam();
 }

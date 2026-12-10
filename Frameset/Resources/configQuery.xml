@@ -1,0 +1,118 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<SQLS>
+	<SQL ID="Constraints">
+		SELECT
+		tc.CONSTRAINT_NAME,
+		tc.CONSTRAINT_TYPE,
+		kcu.COLUMN_NAME,
+		kcu.ORDINAL_POSITION
+		FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+		LEFT JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
+		ON tc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+		AND tc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+		AND tc.TABLE_NAME = kcu.TABLE_NAME
+		WHERE tc.TABLE_SCHEMA = @schema
+		AND tc.TABLE_NAME = @table AND kcu.COLUMN_NAME is not null
+		ORDER BY tc.CONSTRAINT_NAME, kcu.ORDINAL_POSITION
+	</SQL>
+	<SQL ID="ConstraintsOracle">
+		SELECT
+		c.CONSTRAINT_NAME,
+		CASE c.CONSTRAINT_TYPE
+		WHEN 'P' THEN 'PRIMARY KEY'
+		WHEN 'R' THEN 'FOREIGN KEY'
+		WHEN 'U' THEN 'UNIQUE'
+		WHEN 'C' THEN 'CHECK'
+		ELSE c.CONSTRAINT_TYPE
+		END AS CONSTRAINT_TYPE,
+		cc.COLUMN_NAME,
+		cc.POSITION AS ORDINAL_POSITION
+		FROM ALL_CONSTRAINTS c
+		LEFT JOIN ALL_CONS_COLUMNS cc
+		ON c.OWNER = cc.OWNER
+		AND c.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+		AND c.TABLE_NAME = cc.TABLE_NAME
+		WHERE c.OWNER = UPPER(:schema)
+		AND c.TABLE_NAME = UPPER(:table)
+		AND c.CONSTRAINT_TYPE IN ('P', 'R', 'U', 'C')
+		ORDER BY c.CONSTRAINT_NAME, cc.POSITION
+	</SQL>
+	<SQL ID="ConstraintsDB2">
+		SELECT
+		tc.CONSTNAME AS CONSTRAINT_NAME,
+		CASE tc.TYPE
+		WHEN 'P' THEN 'PRIMARY KEY'
+		WHEN 'F' THEN 'FOREIGN KEY'
+		WHEN 'U' THEN 'UNIQUE'
+		WHEN 'K' THEN 'CHECK'
+		ELSE tc.TYPE
+		END AS CONSTRAINT_TYPE,
+		kc.COLNAME AS COLUMN_NAME,
+		kc.COLSEQ AS ORDINAL_POSITION
+		FROM SYSCAT.TABCONST tc
+		LEFT JOIN SYSCAT.KEYCOLUSE kc
+		ON tc.TABSCHEMA = kc.TABSCHEMA
+		AND tc.TABNAME = kc.TABNAME
+		AND tc.CONSTNAME = kc.CONSTNAME
+		WHERE tc.TABSCHEMA =UPPER(:schema)
+		AND tc.TABNAME = UPPER(:table)
+		ORDER BY tc.CONSTNAME, kc.COLSEQ
+	</SQL>
+	<SQL ID="ConstraintsSybase">
+		SELECT
+		o.name AS CONSTRAINT_NAME,
+		CASE
+		WHEN (i.status &amp; 2048) = 2048 THEN 'PRIMARY KEY'
+		WHEN (i.status &amp; 2) = 2 THEN 'UNIQUE'
+		ELSE 'OTHER'
+		END AS CONSTRAINT_TYPE,
+		INDEX_COL(USER_NAME(t.uid) + '.' + t.name, i.indid, k.colid) AS COLUMN_NAME,
+		k.colid AS ORDINAL_POSITION
+		FROM sysobjects t
+		JOIN sysindexes i ON t.id = i.id
+		JOIN sysobjects o ON i.name = o.name AND t.uid = o.uid
+		JOIN syscolumns k ON t.id = k.id AND k.colid &lt;= i.keycnt
+		WHERE t.type = 'U'
+		AND USER_NAME(t.uid) = COALESCE(@schema, USER_NAME())
+		AND t.name = @table
+		AND i.indid &gt; 0 AND i.indid &lt; 255
+          AND ((i.status &amp; 2048) = 2048 OR (i.status &amp; 2) = 2)
+        ORDER BY o.name, k.colid
+	</SQL>
+	<SQL ID="ConstraintsClickHouse">
+		SELECT
+		'PRIMARY_KEY' AS CONSTRAINT_NAME,
+		'PRIMARY KEY' AS CONSTRAINT_TYPE,
+		name AS COLUMN_NAME,
+		position AS ORDINAL_POSITION
+		FROM system.columns
+		WHERE database = @schema
+		AND table = @table
+		AND is_in_primary_key = 1
+		ORDER BY position
+	</SQL>
+	<SQL ID="CommentSqlServer">
+		SELECT c.name AS COLUMN_NAME, CAST(ep.value AS NVARCHAR(4000)) AS COLUMN_COMMENT
+		FROM sys.tables t JOIN sys.schemas s ON s.schema_id=t.schema_id
+		JOIN sys.columns c ON c.object_id=t.object_id
+		JOIN sys.extended_properties ep
+		ON ep.major_id=c.object_id AND ep.minor_id=c.column_id AND ep.name=N'MS_Description'
+		WHERE t.name=@table AND s.name='dbo'
+	</SQL>
+	<SQL ID="CommentPostgres">
+		SELECT a.attname AS COLUMN_NAME, d.description AS COLUMN_COMMENT
+		FROM pg_class t
+		JOIN pg_namespace n ON n.oid = t.relnamespace
+		JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+		JOIN pg_description d ON d.objoid = t.oid AND d.objsubid = a.attnum
+		WHERE n.nspname = @schema AND t.relname =@table
+	</SQL>
+	<SQL ID="CommentOracle">
+		SELECT COLUMN_NAME, COMMENTS AS COLUMN_COMMENT FROM ALL_COL_COMMENTS
+		WHERE OWNER = UPPER(:schema)  AND TABLE_NAME = UPPER(:table)
+	</SQL>
+	<SQL ID="CommentDB2">
+		SELECT COLNAME AS COLUMN_NAME, REMARKS AS COLUMN_COMMENT
+		FROM SYSCAT.COLUMNS WHERE TABNAME = UPPER(:table)  AND TABSCHEMA =UPPER(:schema)
+	</SQL>
+</SQLS>

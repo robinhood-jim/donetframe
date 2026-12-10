@@ -20,6 +20,32 @@ namespace Frameset.Core.Dao.Meta
         {
 
         }
+        public override string GetConnectionString(DbConnectInfo info)
+        {
+            OracleConnectionStringBuilder builder = new OracleConnectionStringBuilder();
+            if (info.Host.StartsWith('('))
+                builder.Add("Data Source", info.Host);
+            else if (info.Port != 0 && !string.IsNullOrWhiteSpace(info.Database))
+            {
+                builder.Add("Data Source", $"{info.Host}:{info.Port}/{info.Database}");
+            }
+            else if (!string.IsNullOrWhiteSpace(info.Database))
+            {
+                builder.Add("Data Source", $"{info.Host}/{info.Database}");
+            }
+            else
+            {
+                builder.Add("Data Source", info.Host);
+            }
+            builder.Add("User ID", info.UserName);
+            if (!string.IsNullOrWhiteSpace(info.Password))
+                builder.Add("Password", info.Password);
+            AppendPoolingCfg(info, builder);
+            AppendOptions(info, builder);
+            return builder.ConnectionString;
+        }
+
+
         public override string AppendAutoIncrement()
         {
             throw new NotSupportedException("oracle not support increment");
@@ -107,7 +133,7 @@ namespace Frameset.Core.Dao.Meta
         }
         public override DbParameter WrapParameter(int pos, object value)
         {
-            return new OracleParameter("@" + Convert.ToString(pos), value);
+            return new OracleParameter(":" + Convert.ToString(pos), value);
         }
         public override DbParameter WrapParameter(string column, object value)
         {
