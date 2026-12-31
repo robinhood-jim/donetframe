@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using Oracle.ManagedDataAccess.Client;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Text;
@@ -43,6 +44,52 @@ namespace Frameset.Core.Dao.Meta
             AppendPoolingCfg(info, builder);
             AppendOptions(info, builder);
             return builder.ConnectionString;
+        }
+
+        public override DbParameter WrapParameterDefine(string column, DbType type)
+        {
+            return new OracleParameter(column, WrapDbType(type));
+        }
+
+        internal OracleDbType WrapDbType(DbType type)
+        {
+            return type switch
+            {
+                DbType.AnsiString => OracleDbType.Varchar2,
+                DbType.Binary => OracleDbType.Blob,
+                DbType.Byte => OracleDbType.Byte,
+                DbType.Boolean => OracleDbType.Boolean,
+                DbType.Currency => OracleDbType.Decimal,
+                DbType.Date => OracleDbType.Date,
+                DbType.DateTime => OracleDbType.TimeStamp,
+                DbType.Decimal => OracleDbType.Decimal,
+                DbType.Double => OracleDbType.Double,
+                DbType.Guid => OracleDbType.Varchar2,
+                DbType.Int16 => OracleDbType.Int16,
+                DbType.Int32 => OracleDbType.Int32,
+                DbType.Int64 => OracleDbType.Int64,
+                DbType.Object => OracleDbType.Blob,
+                DbType.SByte => OracleDbType.Blob,
+                DbType.Single => OracleDbType.Single,
+                DbType.String => OracleDbType.Varchar2,
+                DbType.Time => OracleDbType.Date,
+                DbType.UInt16 => OracleDbType.Int16,
+                DbType.UInt32 => OracleDbType.Int32,
+                DbType.UInt64 => OracleDbType.Int64,
+                DbType.VarNumeric => OracleDbType.Decimal,
+                DbType.AnsiStringFixedLength => OracleDbType.Char,
+                DbType.StringFixedLength => OracleDbType.Char,
+                DbType.Xml => OracleDbType.XmlType,
+                DbType.DateTime2 => OracleDbType.TimeStamp,
+                DbType.DateTimeOffset => OracleDbType.TimeStamp,
+                _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            };
+        }
+
+        public override DbParameter WrapProcedureCursor(string column)
+        {
+            OracleParameter parameter = new OracleParameter(column, OracleDbType.RefCursor);
+            return parameter;
         }
 
 

@@ -18,7 +18,7 @@ namespace Frameset.Core.FileSystem
         {
             get; internal set;
         } = "UTF-8";
-        public IList<DataSetColumnMeta> ColumnList
+        public List<DataSetColumnMeta> ColumnList
         {
             get; internal set;
         } = [];

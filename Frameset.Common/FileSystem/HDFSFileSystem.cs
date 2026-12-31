@@ -9,12 +9,12 @@ namespace Frameset.Common.FileSystem
 {
     public class HDFSFileSystem : AbstractFileSystem
     {
-        private HdfsClient? client = null!;
+        private readonly HdfsClient? client = null!;
         private bool useLibhdfs = true;
         private string libhdfsHost = null!;
         private int libhdfsPort;
         private IntPtr fileSystem;
-        private IntPtr hFile;
+        //private IntPtr hFile;
 
         public HDFSFileSystem(DataCollectionDefine define) : base(define)
         {

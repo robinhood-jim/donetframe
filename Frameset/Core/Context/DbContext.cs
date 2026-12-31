@@ -34,7 +34,7 @@ namespace Frameset.Core.Context
             ContextName = defaultDs;
             if (autoScan)
             {
-                List<Type> types = ClassUtils.ScanTypesWithAttribute(typeof(MappingEntityAttribute), (t) => (t.GetCustomAttributes(typeof(MappingEntityAttribute), false).Length > 0 && (t.GetCustomAttribute(typeof(MappingEntityAttribute)) as MappingEntityAttribute)!.DsName.Equals(ContextName)) || t.GetCustomAttributes(typeof(TableAttribute), false).Length > 0);
+                List<Type> types = typeof(MappingEntityAttribute).ScanTypesWithAttribute((t) => (t.GetCustomAttributes(typeof(MappingEntityAttribute), false).Length > 0 && (t.GetCustomAttribute(typeof(MappingEntityAttribute)) as MappingEntityAttribute)!.DsName.Equals(ContextName)) || t.GetCustomAttributes(typeof(TableAttribute), false).Length > 0);
                 CrudUtils.RegisterExists(this, types.ToArray());
             }
             dao = DAOFactory.GetAdoDao(defaultDs);
@@ -79,10 +79,7 @@ namespace Frameset.Core.Context
 
                     return RepositoryHelper.ExecuteInUnitOfWork(unitofWork, GetDao(), IsAutoCommit(), entities, (command, v) =>
                     {
-                        if (handler != null)
-                        {
-                            handler.InsertFill(new MetaObject(v, fieldDict));
-                        }
+                        handler?.InsertFill(new MetaObject(v, fieldDict));
                         InsertSegment segment = SqlUtils.GetInsertSegment(GetDao(), v);
                         command.CommandText = segment.InsertSql;
                         command.Parameters.Clear();
@@ -105,16 +102,10 @@ namespace Frameset.Core.Context
             {
                 throw new BaseSqlException("pk column not found in Model " + typeof(V).Name);
             }
-            object? pkObj = pkColumn.Getter.Invoke(entity);
-            if (pkObj == null)
-                throw new ContextException("pk value is null");
-
+            object? pkObj = pkColumn.Getter.Invoke(entity) ?? throw new ContextException("pk value is null");
             P pk = (P)pkObj;
 
-            V origin = GetById<V, P>(pk);
-            if (origin == null)
-                throw new ContextException("id not found in entity");
-
+            V origin = GetById<V, P>(pk) ?? throw new ContextException("id not found in entity");
             IMetaObjectHandler? handler = GetObjectHandler();
             if (handler != null)
             {
@@ -270,7 +261,7 @@ namespace Frameset.Core.Context
         }
         public override List<O> QueryByNamedParameter<O>(string sql, Dictionary<string, object> nameParamter)
         {
-            return ExecuteWithCommand((command) => GetDao().QueryByNamedParameter<O>(command, nameParamter));
+            return ExecuteWithCommand((command) => GetDao().QueryByNamedParameter<O>(command, nameParamter), sql);
         }
         public override List<V> QueryModelsByField<V>(string propertyName, Constants.SqlOperator oper, object[] values, string? orderByStr = null)
         {
@@ -455,7 +446,6 @@ namespace Frameset.Core.Context
 
                 base.Dispose(isDisposing);
                 isDisposed = true;
-                GC.SuppressFinalize(this);
             }
         }
     }

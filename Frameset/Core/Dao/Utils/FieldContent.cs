@@ -175,6 +175,18 @@ namespace Frameset.Core.Dao.Utils
             }
             return this;
         }
+        public FieldBuilder Memeber(MemberInfo info)
+        {
+            if (info is PropertyInfo prop)
+            {
+                return Property(prop);
+            }
+            else if (info is FieldInfo fieldInfo)
+            {
+                return FieldInfo(fieldInfo);
+            }
+            throw new NotSupportedException("");
+        }
         public FieldBuilder FieldName(string fieldName)
         {
             content.FieldName = fieldName;

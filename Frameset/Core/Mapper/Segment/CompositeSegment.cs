@@ -17,7 +17,7 @@ namespace Frameset.Core.Mapper.Segment
         {
             get; internal set;
         } = null!;
-        public IList<AbstractSegment> Segments
+        public List<AbstractSegment> Segments
         {
             get; internal set;
         } = [];
@@ -25,7 +25,7 @@ namespace Frameset.Core.Mapper.Segment
         {
 
         }
-        public CompositeSegment(string nameSpace, string id, string type, string resultMap, string parameterType, IList<AbstractSegment> segments) : base(nameSpace, id, string.Empty)
+        public CompositeSegment(string nameSpace, string id, string type, string resultMap, string parameterType, List<AbstractSegment> segments) : base(nameSpace, id, string.Empty)
         {
             this.CoType = type;
             this.ResultMap = resultMap;

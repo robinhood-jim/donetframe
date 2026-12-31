@@ -37,8 +37,10 @@ namespace Frameset.Core.Dao.Utils
                     string tableName = entity.TableName;
                     string schema = entity.Schema;
                     string dsName = entity.DsName;
-                    content = new(entityType, tableName, schema, dsName);
-                    content.IfExplicit = entity.IfExplicit;
+                    content = new(entityType, tableName, schema, dsName)
+                    {
+                        IfExplicit = entity.IfExplicit
+                    };
                 }
                 else if (entityType.GetCustomAttribute(typeof(TableAttribute)) is TableAttribute attribute)
                 {
@@ -90,7 +92,7 @@ namespace Frameset.Core.Dao.Utils
                         {
                             foreach (DbConstraint constraint in constraints)
                             {
-                                if (constraint.ConstraintType.ToUpper().Contains("PRIMARY"))
+                                if (constraint.ConstraintType.Contains("PRIMARY", StringComparison.CurrentCultureIgnoreCase))
                                 {
                                     entityContent.PrimaryKeys.AddRange(constraint.ColumnNames);
                                 }
@@ -284,16 +286,12 @@ namespace Frameset.Core.Dao.Utils
             {
                 throw new NotSupportedException($"{entityType.Name} is not sub class of BaseEntity");
             }
-            return pkFieldMap.GetOrAdd(entityType, GetPKByType);
+            return pkFieldMap.GetOrAdd(entityType, GetPkByType);
         }
-        private static FieldContent GetPKByType(Type entityType)
+        private static FieldContent GetPkByType(Type entityType)
         {
             List<FieldContent> fields = GetFieldsContent(entityType);
-            var pkField = fields.FirstOrDefault(x => x.IfPrimary);
-            if (pkField == null)
-            {
-                throw new NotSupportedException("PK field not Found!");
-            }
+            var pkField = fields.FirstOrDefault(x => x.IfPrimary) ?? throw new NotSupportedException("PK field not Found!");
             return pkField;
         }
         /// <summary>
@@ -310,13 +308,13 @@ namespace Frameset.Core.Dao.Utils
                 FieldContent? logicContent = fields.Find(x => x.IfLogicColumn);
                 if (logicContent != null)
                 {
-                    object? validValue = Convert.ChangeType(logicContent.ValidValue,logicContent.ParamType);
-                    object? invalidValue = Convert.ChangeType(logicContent.InvalidValue, logicContent.ParamType);
+                    object validValue = Convert.ChangeType(logicContent.ValidValue, logicContent.ParamType);
+                    object invalidValue = Convert.ChangeType(logicContent.InvalidValue, logicContent.ParamType);
                     tableLogicColumn = new TableLogicColumn()
                     {
                         FieldName = logicContent.FieldName,
-                        ValidValue = validValue!,
-                        InvalidValue = invalidValue!
+                        ValidValue = validValue,
+                        InvalidValue = invalidValue
                     };
                 }
                 else if (!string.IsNullOrEmpty(dao.GetLogicColumn()))

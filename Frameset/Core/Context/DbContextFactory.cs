@@ -1,4 +1,5 @@
-﻿using Frameset.Core.Exceptions;
+﻿using Frameset.Core.Common;
+using Frameset.Core.Exceptions;
 using System.Collections.Generic;
 using System.Diagnostics;
 
@@ -6,7 +7,7 @@ namespace Frameset.Core.Context
 {
     public static class DbContextFactory
     {
-        public static readonly string CONTEXTDEFAULTNAME = "core";
+        public static readonly string CONTEXTDEFAULTNAME = Constants.DEFAULTDSNAME;
         public static readonly Dictionary<string, IDbContext> contextMap = [];
         private static bool disposed = false;
 
@@ -21,7 +22,7 @@ namespace Frameset.Core.Context
             {
                 return context;
             }
-            throw new OperationFailedException("context not found!");
+            throw new OperationFailedException($"context {contextName} not found!");
         }
 
         public static void Dispose()

@@ -1,4 +1,5 @@
-﻿using Frameset.Core.Dao.Meta;
+﻿using Frameset.Core.Common;
+using Frameset.Core.Dao.Meta;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.FileSystem;
 using Frameset.Core.Linq;
@@ -175,7 +176,7 @@ namespace Frameset.Core.Dao
         object GetValidValue();
         void SetInvalidValue(object value);
         object GetInvalidValue();
-        
+
         /// <summary>
         /// Insert Batch with BulkCopy
         /// </summary>
@@ -197,6 +198,16 @@ namespace Frameset.Core.Dao
         /// <param name="batchSize"></param>
         /// <returns></returns>
         int BatchInsert<T>(DbConnection connection, List<T> list, int batchSize = 1000);
+        /// <summary>
+        /// Execute Store Procedure
+        /// </summary>
+        /// <param name="command">DbCommand</param>
+        /// <param name="procedureName">Procedure Name </param>
+        /// <param name="paramDict"> In Out And Cursor Parameter</param>
+        /// <param name="retDict">Output Parameter Values </param>
+        /// <param name="reader"> If using Cursor,return IDataReader</param>
+        /// <returns></returns>
+        int ExecuteProcedure(DbCommand command, string procedureName, Dictionary<string, (Constants.ProcedureParamType, DbType, object?)> paramDict, out Dictionary<string, object?>? retDict, out IDataReader? reader);
         DbConnection GetConnection();
         DbCommand CreateCommand(DbConnection connection, string sql);
         bool VerifyTag

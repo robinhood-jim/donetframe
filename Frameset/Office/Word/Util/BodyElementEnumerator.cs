@@ -185,10 +185,7 @@ namespace Frameset.Office.Word.Util
             {
                 return new TableElement(header, values);
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
         public void Reset()

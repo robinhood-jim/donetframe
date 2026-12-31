@@ -17,7 +17,7 @@ namespace Frameset.Core.Mapper.Segment
         {
             get; set;
         } = null!;
-        public SqlInsertSegment(string nameSpace, string id, string type, string resultMap, string parameterType, IList<AbstractSegment> segments) : base(nameSpace, id, type, resultMap, parameterType, segments)
+        public SqlInsertSegment(string nameSpace, string id, string type, string resultMap, string parameterType, List<AbstractSegment> segments) : base(nameSpace, id, type, resultMap, parameterType, segments)
         {
 
         }

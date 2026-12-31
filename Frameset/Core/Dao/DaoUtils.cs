@@ -118,7 +118,7 @@ namespace Frameset.Core.Dao
         {
             object realValue = value;
             List<string> propList = map.Keys.ToList();
-            if (HasColumn(propList, propName, out string? dbColName) && !string.IsNullOrWhiteSpace(dbColName) && map.TryGetValue(dbColName, out FieldContent? content))
+            if (HasColumn(propList, propName, out string? dbColName) && !string.IsNullOrWhiteSpace(dbColName) && map.TryGetValue(dbColName, out FieldContent? content) && !content.IsManyToOne && !content.IsOneToMany)
             {
                 if (!Convert.IsDBNull(realValue))
                 {
@@ -185,6 +185,10 @@ namespace Frameset.Core.Dao
                 foreach (var item in parameterMap)
                 {
                     object value = item.Value;
+                    if (value == null)
+                    {
+                        continue;
+                    }
                     if (value.GetType().IsFundamentalType())
                     {
                         command.Parameters.Add(_dataMeta.WrapParameter(item.Key, item.Value));
@@ -210,7 +214,7 @@ namespace Frameset.Core.Dao
         {
             var table = reader.GetSchemaTable();
             Trace.Assert(table != null);
-            return table.Rows.Cast<DataRow>().Select(row => Convert.ToString(row["ColumnName"])!).ToList();
+            return [.. table.Rows.Cast<DataRow>().Select(row => Convert.ToString(row["ColumnName"])!)];
         }
         public static bool HasColumn(List<string> columns, string columnName, out string? dbColName)
         {
@@ -231,7 +235,7 @@ namespace Frameset.Core.Dao
                     command.Parameters.AddRange(parameters.ToArray());
                 }
                 object? ret = command.ExecuteScalar();
-                return ret == null ? default(T) : (T)Convert.ChangeType(ret, typeof(T));
+                return ret == null ? default : (T)Convert.ChangeType(ret, typeof(T));
             }
             catch (Exception ex)
             {

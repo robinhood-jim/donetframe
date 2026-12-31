@@ -7,6 +7,7 @@ using Frameset.Core.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -21,19 +22,17 @@ namespace Frameset.Core.Context
     public static class RegServiceContext
     {
         //Interface Type object pool
-        private static readonly Dictionary<Type, object> registerMap = [];
+        private static readonly ConcurrentDictionary<Type, object> registerMap = [];
         //Implement Type Object Pool
-        private static readonly Dictionary<Type, object> targetTypeMap = [];
+        private static readonly ConcurrentDictionary<Type, object> targetTypeMap = [];
         //LifeTime cycle
-        private static readonly Dictionary<Type, ServiceLifetime> lifeTimeMap = [];
+        private static readonly ConcurrentDictionary<Type, ServiceLifetime> lifeTimeMap = [];
         //Inteface attach Target Type 
-        private static readonly Dictionary<Type, Type> interfaceTargetMap = [];
+        private static readonly ConcurrentDictionary<Type, Type> interfaceTargetMap = [];
         //Auto Wired Type Exists
-        private static readonly Dictionary<Type, int> wiredTypeMap = [];
+        private static readonly ConcurrentDictionary<Type, int> wiredTypeMap = [];
         private static IServiceProvider? _provider = null;
         private static IServiceCollection? _collections = null;
-        private static readonly MethodInfo GetRequiredServiceMethod = typeof(ServiceProviderServiceExtensions).GetMethod(
-           nameof(ServiceProviderServiceExtensions.GetRequiredService), new[] { typeof(IServiceProvider), typeof(Type) })!;
 
         public static void SetCollections(IServiceCollection collections)
         {
@@ -87,9 +86,7 @@ namespace Frameset.Core.Context
         /// <exception cref="OperationFailedException"></exception>
         public static object? GetBean(Type interfaceType)
         {
-            object? retObj;
-
-            if (!registerMap.TryGetValue(interfaceType, out retObj))
+            if (!registerMap.TryGetValue(interfaceType, out object? retObj))
             {
                 if (interfaceTargetMap.TryGetValue(interfaceType, out Type? subType))
                 {
@@ -151,6 +148,16 @@ namespace Frameset.Core.Context
             }
             throw new ConfigIncorrectException($"bean not defined!");
         }
+        public static T? GetBeanNullable<T>()
+        {
+            object? obj = GetBean(typeof(T));
+            if (obj != null)
+            {
+                return (T)obj;
+            }
+            return default;
+        }
+
 
         public static List<Type> ScanAndReloadService(Type type)
         {
@@ -309,20 +316,18 @@ namespace Frameset.Core.Context
                 if (info.GetValue(originObj) == null)
                 {
                     Type? implementType = GetParameterType(info.FieldType);
-                    object? constructObj = null;
+                    object? constructObj;
+                    implementType ??= info.FieldType;
                     if (implementType == null)
-                    {
-                        implementType = info.FieldType;
-                    }
+                        throw new NotSupportedException("implementType is null!");
 
-                    if (implementType == typeof(DbContext) || (implementType != null && implementType.IsSubclassOf(typeof(DbContext))))
+                    if (implementType == typeof(DbContext) || implementType.IsSubclassOf(typeof(IDbContext)))
                     {
                         string contextName = attribute.ResourceName ?? DbContextFactory.CONTEXTDEFAULTNAME;
                         constructObj = DbContextFactory.GetContext(contextName);
                     }
                     else
                     {
-                        Trace.Assert(implementType != null);
                         constructObj = GetServiceRequired(info.FieldType, implementType, lifeTime, scannedTypes);
                     }
                     scannedTypes.TryAdd(info.FieldType, 1);
@@ -401,7 +406,7 @@ namespace Frameset.Core.Context
         {
             return targetTypeMap.TryGetValue(serviceType, out _) || registerMap.TryGetValue(serviceType, out _);
         }
-        public static Dictionary<Type, object> GetTragetType()
+        public static ConcurrentDictionary<Type, object> GetTragetType()
         {
             return targetTypeMap;
         }

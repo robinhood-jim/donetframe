@@ -7,7 +7,7 @@ namespace Frameset.Core.Mapper.Handler
 {
     public class SelectHandler : CompositeHandler
     {
-        public void DoProcessNode(XmlNode node, string namespaceStr, IList<AbstractSegment> segments)
+        public void DoProcessNode(XmlNode node, string namespaceStr, List<AbstractSegment> segments)
         {
             if (node.InnerText != null)
             {

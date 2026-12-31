@@ -29,5 +29,9 @@ namespace Frameset.Office.Annotation
         {
             get; set;
         } = string.Empty;
+        public string ListDataValidation
+        {
+            get; set;
+        } = string.Empty;
     }
 }

@@ -1,5 +1,6 @@
 ﻿using Frameset.Core.Common;
 using Frameset.Core.Dao.Utils;
+using Frameset.Core.Reflect;
 using Frameset.Office.Annotation;
 using Frameset.Office.Element;
 using Microsoft.IdentityModel.Tokens;
@@ -9,6 +10,7 @@ using System.Data;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+using Frameset.Office.Meta;
 
 namespace Frameset.Office.Excel.Meta
 {
@@ -42,10 +44,10 @@ namespace Frameset.Office.Excel.Meta
         {
             get; internal set;
         } = null!;
-        public IList<ExcelCellProp> CellProps
+        public List<ExcelCellProp> CellProps
         {
             get; internal set;
-        } = new List<ExcelCellProp>();
+        } = [];
         public int MaxRows
         {
             get; internal set;
@@ -58,7 +60,7 @@ namespace Frameset.Office.Excel.Meta
         {
             get; internal set;
         }
-        internal Dictionary<string, FieldContent> fieldInfoMap = new();
+        internal Dictionary<string, FieldContent> fieldInfoMap = [];
         public Type EntityType
         {
             get; internal set;
@@ -67,31 +69,57 @@ namespace Frameset.Office.Excel.Meta
         {
             get; set;
         }
+        public int MaxSheetSize
+        {
+            get; set;
+        }
+
+        public BorderStyle DefaultBorderStyle
+        {
+            get;
+            set;
+        } = BorderStyle.NONE;
+
+        public string DefaultBorderColor
+        {
+            get;
+            set;
+        } = "000000";
+
+        public Fill? DefaultFill
+        {
+            get;
+            set;
+        }
         public void AddCellProp(string columnName, string columnCode, Constants.MetaType columnType)
         {
             CellProps.Add(new ExcelCellProp(columnName, columnCode, columnType));
-
         }
         public void AddCellProp(string columnName, string columnCode, Constants.MetaType columnType, string formula)
         {
             CellProps.Add(new ExcelCellProp(columnName, columnCode, columnType, formula));
-
         }
         public void AddCellProp(string columnName, string columnCode, Constants.MetaType columnType, bool needMerge)
         {
             CellProps.Add(new ExcelCellProp(columnName, columnCode, columnType, needMerge));
-
         }
         public void AddCellProp(ExcelCellProp cellprop)
         {
             CellProps.Add(cellprop);
         }
+
+        public Border GetDefaultBorder()
+        {
+            return new Border(new BorderElement(DefaultBorderStyle, DefaultBorderColor));
+        }
         public static ExcelSheetProp FromEntityDefine(Type entityType)
         {
-            ExcelSheetProp propDef = new ExcelSheetProp();
-            propDef.EntityType = entityType;
+            ExcelSheetProp propDef = new()
+            {
+                EntityType = entityType
+            };
             object[] attributes = entityType.GetCustomAttributes(false);
-            Dictionary<int, ExcelCellProp> cellMap = new();
+            Dictionary<int, ExcelCellProp> cellMap = [];
             if (attributes.Length > 0)
             {
                 for (int i = 0; i < attributes.Length; i++)
@@ -119,17 +147,20 @@ namespace Frameset.Office.Excel.Meta
 
                     if (propAttr.Length > 0)
                     {
-                        ExcelCellProp cellProp = new ExcelCellProp();
-                        cellProp.ColumnCode = propName;
+                        ExcelCellProp cellProp = new()
+                        {
+                            ColumnCode = propName
+                        };
                         Constants.MetaType metaType = Constants.MetaTypeOfType(prop.PropertyType);
                         cellProp.ColumnType = metaType;
                         for (int i = 0; i < propAttr.Length; i++)
                         {
-                            parseAttribute(propAttr, cellProp, columnName, totalNum);
+                            ParseAttribute(propAttr, cellProp, columnName, totalNum);
                         }
                         FieldBuilder builder = new(entityType);
                         Trace.Assert(prop.GetMethod != null && prop.SetMethod != null);
-                        builder.Property(prop).PropertyName(propName).FieldName(columnName).DataType(metaType);
+                        builder.Property(prop).PropertyName(propName).FieldName(columnName).DataType(metaType)
+                            .Getter(ReflectionUtils.GetGetter(entityType, propName)).Setter(ReflectionUtils.GetSetter(entityType, propName));
                         propDef.fieldInfoMap.TryAdd(propName, builder.Build());
                         cellMap.TryAdd(cellProp.Index, cellProp);
                         totalNum++;
@@ -145,17 +176,20 @@ namespace Frameset.Office.Excel.Meta
                         string columnName = field.Name;
                         if (propAttr.Length > 0)
                         {
-                            ExcelCellProp cellProp = new ExcelCellProp();
-                            cellProp.ColumnCode = propName;
+                            ExcelCellProp cellProp = new()
+                            {
+                                ColumnCode = propName
+                            };
                             Constants.MetaType metaType = Constants.MetaTypeOfType(field.GetType());
                             cellProp.ColumnType = metaType;
                             for (int i = 0; i < propAttr.Length; i++)
                             {
-                                parseAttribute(propAttr, cellProp, columnName, totalNum);
+                                ParseAttribute(propAttr, cellProp, columnName, totalNum);
                             }
 
                             FieldBuilder builder = new(entityType);
-                            builder.PropertyName(propName).FieldName(columnName).FieldInfo(field).DataType(cellProp.ColumnType);
+                            builder.PropertyName(propName).FieldName(columnName).FieldInfo(field).DataType(cellProp.ColumnType)
+                                .Getter(ReflectionUtils.GetGetter(entityType, propName)).Setter(ReflectionUtils.GetSetter(entityType, propName));
                             propDef.fieldInfoMap.TryAdd(propName, builder.Build());
                             cellMap.TryAdd(cellProp.Index, cellProp);
                             totalNum++;
@@ -173,7 +207,7 @@ namespace Frameset.Office.Excel.Meta
         public static ExcelSheetProp FromDataReader(IDataReader reader, string timeFormat = "yyyy-MM-dd", Dictionary<string, string>? nameMapping = null)
         {
             Trace.Assert(reader.FieldCount > 0, "empty reader");
-            ExcelSheetProp prop = new ExcelSheetProp();
+            ExcelSheetProp prop = new();
             for (int i = 0; i < reader.FieldCount; i++)
             {
                 string propName = reader.GetName(i);
@@ -193,7 +227,7 @@ namespace Frameset.Office.Excel.Meta
             return prop;
         }
 
-        internal static void parseAttribute(object[] propAttr, ExcelCellProp cellProp, string columnName, int totalNum)
+        internal static void ParseAttribute(object[] propAttr, ExcelCellProp cellProp, string columnName, int totalNum)
         {
             int orderPos = totalNum;
             for (int i = 0; i < propAttr.Length; i++)
@@ -209,6 +243,7 @@ namespace Frameset.Office.Excel.Meta
                     cellProp.FormatId = a.FormatId;
                     cellProp.Width = a.Width;
                     cellProp.Formula = a.Formula;
+                    cellProp.ValidationFormual = a.ListDataValidation;
                     if (!cellProp.Formula.IsNullOrEmpty())
                     {
                         cellProp.ColumnType = Constants.MetaType.FORMULA;
@@ -246,7 +281,7 @@ namespace Frameset.Office.Excel.Meta
     }
     public class SheetPropBuilder
     {
-        private ExcelSheetProp prop = new ExcelSheetProp();
+        private ExcelSheetProp prop = new();
         internal SheetPropBuilder()
         {
 
@@ -256,24 +291,36 @@ namespace Frameset.Office.Excel.Meta
             SheetPropBuilder b = new();
             return b;
         }
-        public SheetPropBuilder AddCellProp(string columnName, string columnCode, Constants.MetaType columnType)
-        {
-            prop.CellProps.Add(new(columnName, columnCode, columnType));
-            return this;
-        }
         public SheetPropBuilder AddCellProp(string columnName, string columnCode, Constants.MetaType columnType, string formula)
         {
             prop.CellProps.Add(new(columnName, columnCode, columnType, formula));
             return this;
         }
-        public SheetPropBuilder AddCellProp(string columnName, string columnCode, Constants.MetaType columnType, bool needMerge)
+        public SheetPropBuilder AddCellProp(string columnName, string columnCode, Constants.MetaType columnType, bool needMerge = false)
         {
             prop.CellProps.Add(new(columnName, columnCode, columnType, needMerge));
+            return this;
+        }
+        public SheetPropBuilder AddCellProp(string columnName, string columnCode, string listValidation)
+        {
+            prop.CellProps.Add(new(columnName, columnCode, listValidation));
             return this;
         }
         public SheetPropBuilder AddCellProp(ExcelCellProp cellprop)
         {
             prop.CellProps.Add(cellprop);
+            return this;
+        }
+
+        public SheetPropBuilder DefaultBorderStyle(BorderStyle style)
+        {
+            prop.DefaultBorderStyle = style;
+            return this;
+        }
+
+        public SheetPropBuilder DefaultBorderColor(string color)
+        {
+            prop.DefaultBorderColor = color;
             return this;
         }
         public SheetPropBuilder StartRow(int startRow)
@@ -310,6 +357,12 @@ namespace Frameset.Office.Excel.Meta
         {
             Trace.Assert(bufferSize > 81920, "must large than 81920!");
             prop.FlushOutBufferSize = bufferSize;
+            return this;
+        }
+
+        public SheetPropBuilder DefaultFill(Fill fill)
+        {
+            prop.DefaultFill = fill;
             return this;
         }
         public ExcelSheetProp Build()
@@ -356,6 +409,10 @@ namespace Frameset.Office.Excel.Meta
         {
             get; set;
         }
+        public string ValidationFormual
+        {
+            get; set;
+        } = string.Empty;
         internal ExcelCellProp()
         {
 
@@ -374,6 +431,13 @@ namespace Frameset.Office.Excel.Meta
             this.ColumnName = columnName;
             this.ColumnType = columnType;
             this.Formula = formula;
+        }
+        public ExcelCellProp(string columnName, string columnCode, string listformula)
+        {
+            this.ColumnName = columnName;
+            this.ColumnCode = columnCode;
+            ColumnType = Constants.MetaType.STRING;
+            ValidationFormual = listformula;
         }
 
         public ExcelCellProp(string columnName, string columnCode, Constants.MetaType columnType)

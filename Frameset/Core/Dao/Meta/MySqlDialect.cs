@@ -45,6 +45,51 @@ namespace Frameset.Core.Dao.Meta
             AppendOptions(info, builder);
             return builder.ConnectionString;
         }
+
+        public override DbParameter WrapParameterDefine(string column, DbType type)
+        {
+            return new MySqlParameter(column, WrapDbType(type));
+        }
+
+        internal MySqlDbType WrapDbType(DbType type)
+        {
+            return type switch
+            {
+                DbType.AnsiString => MySqlDbType.VarChar,
+                DbType.Binary => MySqlDbType.Binary,
+                DbType.Byte => MySqlDbType.Bit,
+                DbType.Boolean => MySqlDbType.Bool,
+                DbType.Currency => MySqlDbType.Decimal,
+                DbType.Date => MySqlDbType.Date,
+                DbType.DateTime => MySqlDbType.DateTime,
+                DbType.Decimal => MySqlDbType.Decimal,
+                DbType.Double => MySqlDbType.Double,
+                DbType.Guid => MySqlDbType.Guid,
+                DbType.Int16 => MySqlDbType.Int16,
+                DbType.Int32 => MySqlDbType.Int32,
+                DbType.Int64 => MySqlDbType.Int64,
+                DbType.Object => MySqlDbType.Blob,
+                DbType.SByte => MySqlDbType.Blob,
+                DbType.Single => MySqlDbType.Float,
+                DbType.String => MySqlDbType.VarChar,
+                DbType.Time => MySqlDbType.Time,
+                DbType.UInt16 => MySqlDbType.UInt16,
+                DbType.UInt32 => MySqlDbType.UInt32,
+                DbType.UInt64 => MySqlDbType.UInt64,
+                DbType.VarNumeric => MySqlDbType.Decimal,
+                DbType.AnsiStringFixedLength => MySqlDbType.String,
+                DbType.StringFixedLength => MySqlDbType.String,
+                DbType.Xml => MySqlDbType.Text,
+                DbType.DateTime2 => MySqlDbType.DateTime,
+                DbType.DateTimeOffset => MySqlDbType.DateTime,
+                _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            };
+        }
+
+        public override DbParameter? WrapProcedureCursor(string column)
+        {
+            return null;
+        }
         public override List<ColumnMeta> GetMeta(DataTable table)
         {
             List<ColumnMeta> retList = [];

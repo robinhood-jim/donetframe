@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Text;
+using Microsoft.Extensions.Primitives;
 
 
 namespace Frameset.Core.Utils
@@ -99,6 +100,30 @@ namespace Frameset.Core.Utils
                 buider.Append(column);
             }
             return buider.ToString();
+        }
+
+        public static String LowerToProp(string str)
+        {
+            StringBuilder builder = new();
+            
+            for (int i = 0; i < str.Length; i++)
+            {
+                bool upperChar = false;
+                if (str[i].Equals(undlineStr))
+                {
+                    i++;
+                    upperChar = true;
+                }
+                if (upperChar)
+                {
+                    builder.Append(str[i].ToString().ToUpper());
+                }
+                else
+                {
+                    builder.Append(str[i].ToString().ToLower());
+                }
+            }
+            return builder.ToString();
         }
         public static String GenerateRandomChar(Random random, int length)
         {
@@ -318,6 +343,10 @@ namespace Frameset.Core.Utils
                         assemblyName.StartsWith("netstandard") || assemblyName.Contains("Serilog") ||
                         assemblyName.Contains("OpenTelemetry") || assemblyName.Contains("Google") ||
                         assemblyName.Contains("Harmony");
+        }
+        public static string WriteBoolLowerCase(bool boolVal)
+        {
+            return boolVal ? "true" : "false";
         }
     }
 

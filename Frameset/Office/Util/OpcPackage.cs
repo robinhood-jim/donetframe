@@ -73,7 +73,7 @@ namespace Frameset.Office.Util
         public Dictionary<string, RelationShip> RelationShipMap
         {
             get; internal set;
-        } = new Dictionary<string, RelationShip>();
+        } = [];
         public bool WriteMode
         {
             get; internal set;
@@ -189,24 +189,15 @@ namespace Frameset.Office.Util
         }
         public static CellType ParseCellType(ExcelCellProp prop)
         {
-            CellType type = CellType.STRING;
-            switch (prop.ColumnType)
+            CellType type = CellType.EMPTY;
+            type = prop.ColumnType switch
             {
-                case Constants.MetaType.LONG:
-                case Constants.MetaType.FLOAT:
-                case Constants.MetaType.DOUBLE:
-                case Constants.MetaType.INTEGER:
-                case Constants.MetaType.DATE:
-                case Constants.MetaType.TIMESTAMP:
-                    type = CellType.NUMBER;
-                    break;
-                case Constants.MetaType.BOOLEAN:
-                    type = CellType.BOOLEAN;
-                    break;
-                case Constants.MetaType.FORMULA:
-                    type = CellType.FORMULA;
-                    break;
-            }
+                Constants.MetaType.LONG or Constants.MetaType.FLOAT or Constants.MetaType.DOUBLE or Constants.MetaType.INTEGER or Constants.MetaType.DATE or Constants.MetaType.TIMESTAMP => CellType.NUMBER,
+                Constants.MetaType.BOOLEAN => CellType.BOOLEAN,
+                Constants.MetaType.FORMULA => CellType.FORMULA,
+                Constants.MetaType.IMAGE => CellType.IMAGE,
+                _ => CellType.STRING,
+            };
             return type;
         }
     }

@@ -6,7 +6,7 @@ namespace Frameset.Tracing.Plugins.Datasource;
 public class ProxyDbConnection : DbConnection
 {
     private readonly DbConnection proxyConnection;
-    private DbTransaction transaction;
+    private DbTransaction transaction = null!;
 
     public ProxyDbConnection(DbConnection proxyConnection)
     {

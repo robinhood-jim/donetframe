@@ -30,7 +30,7 @@ namespace Frameset.Core.Repo
         /// </summary>
         /// <param name="pks"></param>
         /// <returns></returns>
-        int RemoveEntity(IList<P> pks);
+        int RemoveEntity(List<P> pks);
         /// <summary>
         /// Single Table Delete Logic
         /// </summary>
@@ -38,7 +38,7 @@ namespace Frameset.Core.Repo
         /// <param name="logicColumn"></param>
         /// <param name="status"></param>
         /// <returns></returns>
-        int RemoveLogic(IList<P> pks, string logicColumn, int status);
+        int RemoveLogic(List<P> pks, string logicColumn, int status);
         /// <summary>
         /// Get By Primary Key
         /// </summary>

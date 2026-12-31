@@ -51,7 +51,7 @@ namespace Frameset.Core.Context
             GetConnectionAndTransaction(unitofWork, out DbConnection connection, out DbTransaction transaction);
             try
             {
-                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection);
+                using DbCommand command = connection.CreateCommand();
                 command.Transaction = transaction;
                 action.Invoke(GetDao(), command);
                 if (IsAutoCommit())
@@ -70,64 +70,67 @@ namespace Frameset.Core.Context
         public int ExecuteMapper(string nameSpace, string exeId, object input)
         {
             AbstractSegment segment = SqlMapperConfigure.GetExecuteSegment(nameSpace, exeId);
-            if (segment != null)
-            {
-                Trace.Assert(!segment.GetType().Equals(typeof(SqlSelectSegment)), "must not select part");
-                Trace.Assert(segment.GetType().IsSubclassOf(typeof(CompositeSegment)), "must be composite part");
-                IUnitofWork unitofWork = GetUnitofWork();
-                GetConnectionAndTransaction(unitofWork, out DbConnection connection, out DbTransaction transaction);
+            if (segment.GetType() == typeof(SqlSelectSegment))
+                throw new ConfigIncorrectException("must not select part");
+            if (!segment.GetType().IsSubclassOf(typeof(CompositeSegment)))
+                throw new ConfigIncorrectException("must be composite part");
+            IUnitofWork unitofWork = GetUnitofWork();
+            GetConnectionAndTransaction(unitofWork, out DbConnection connection, out DbTransaction transaction);
 
-                RepositoryHelper.ExecuteMapperBefore(GetDao(), segment, nameSpace, input, out StringBuilder builder, out Dictionary<string, object> paramMap, out bool retMap, out bool returnInsert, out string generateKey, out Dictionary<string, MethodParam>? methodMap);
-                if (!retMap)
+            RepositoryHelper.ExecuteMapperBefore(GetDao(), segment, nameSpace, input, out StringBuilder builder, out Dictionary<string, object> paramMap, out bool retMap, out bool returnInsert, out string generateKey,
+                out Dictionary<string, MethodParam>? methodMap);
+            if (!retMap)
+            {
+                ResultMap? map = SqlMapperConfigure.GetResultMap(nameSpace, ((CompositeSegment)segment).ResultMap);
+                Trace.Assert(map is { ModelType: not null });
+                methodMap = AnnotationUtils.ReflectObject(map.ModelType);
+            }
+            int ret = 0;
+            try
+            {
+                using DbCommand command = GetDao().GetDialect().GetDbCommand(connection, builder.ToString(), transaction);
+                command.Parameters.Clear();
+                foreach (var item in paramMap)
                 {
-                    ResultMap? map = SqlMapperConfigure.GetResultMap(nameSpace, ((CompositeSegment)segment).ResultMap);
-                    Trace.Assert(map != null && map.ModelType != null);
-                    methodMap = AnnotationUtils.ReflectObject(map.ModelType);
+                    command.Parameters.Add(GetDao().GetDialect().WrapParameter(item.Key, item.Value));
                 }
-                int ret = 0;
-                try
+                if (returnInsert)
                 {
-                    using DbCommand command = GetDao().GetDialect().GetDbCommand(connection, builder.ToString(), transaction);
-                    foreach (var item in paramMap)
+                    object? genId = command.ExecuteScalar();
+                    if (genId != null && methodMap != null)
                     {
-                        command.Parameters.Add(GetDao().GetDialect().WrapParameter(item.Key, item.Value));
-                    }
-                    if (returnInsert)
-                    {
-                        object? genId = command.ExecuteScalar();
-                        if (genId != null && methodMap != null)
+                        if (!retMap)
                         {
-                            if (!retMap)
+                            if (methodMap.TryGetValue(generateKey, out MethodParam? param))
                             {
-                                if (methodMap.TryGetValue(generateKey, out MethodParam? param))
-                                {
-                                    param.Setter(input, ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
-                                }
-                            }
-                            else
-                            {
-                                paramMap.TryAdd(generateKey, ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
+                                param.Setter(input, ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
                             }
                         }
-                        ret = 1;
+                        else
+                        {
+                            paramMap.TryAdd(generateKey, ConvertUtil.ParseByType(methodMap[generateKey].ParamType, genId));
+                        }
                     }
-                    else
-                    {
-                        ret = command.ExecuteNonQuery();
-                    }
-                    if (IsAutoCommit())
-                    {
-                        unitofWork.Commit();
-                    }
+
+                    ret = 1;
                 }
-                catch (Exception ex)
+                else
                 {
-                    Rollback(unitofWork);
-                    throw new BaseSqlException(ex.Message, ex);
+                    ret = command.ExecuteNonQuery();
                 }
-                return ret;
+
+                if (IsAutoCommit())
+                {
+                    unitofWork.Commit();
+                }
             }
-            throw new ConfigMissingException("id " + exeId + " does not found in namespace " + nameSpace);
+            catch (Exception ex)
+            {
+                Rollback(unitofWork);
+                throw new BaseSqlException(ex.Message, ex);
+            }
+
+            return ret;
         }
         public void DoWithQueryNamed(string sql, Dictionary<string, object> _queryParamter, Action<IDataReader> action, bool doRead = true)
         {
@@ -187,9 +190,7 @@ namespace Frameset.Core.Context
             }
             string executeSql = segment.ReturnSqlPart(paramMap);
             LogUtils.Debug($"QueryMapper: {executeSql}");
-            return ExecuteWithCommand((command) => GetDao().QueryMapper(sqlsegment, paramMap, nameSpace, command));
-
-
+            return ExecuteWithCommand((command) => GetDao().QueryMapper(sqlsegment, paramMap, nameSpace, command), executeSql);
         }
         public CustomQueryable<T> Query<T>() where T : BaseEntity
         {
@@ -204,7 +205,7 @@ namespace Frameset.Core.Context
             }
             _entityMap.TryGetValue(entityType, out Tuple<EntityContent, List<FieldContent>>? tuple);
             Tuple<string, List<object>> selectSqlTuple = SqlUtils.GetSelectByIdSql(GetDao(), entityType, pkColumn, pk, ignoreLogic);
-            List<Dictionary<string, object>> list = QueryBySql(selectSqlTuple.Item1, selectSqlTuple.Item2.ToArray());
+            List<Dictionary<string, object>> list = QueryBySql(selectSqlTuple.Item1, [selectSqlTuple.Item2]);
             object? entity = ReflectionUtils.GetNoParamCreator(entityType).Invoke();
             Trace.Assert(tuple != null && entity != null);
             CrudUtils.ConstructEntity(list, tuple, entity);
@@ -240,7 +241,7 @@ namespace Frameset.Core.Context
             if (!fields.IsNullOrEmpty())
             {
                 Tuple<StringBuilder, List<DbParameter>> tuple = RepositoryHelper.QueryModelByFieldBefore(entityType, GetDao(), fields, propertyName, oper, values, orderByStr);
-                return ExecuteWithCommand((command) => GetDao().QueryModelsBySql<V>(command, tuple.Item2));
+                return ExecuteWithCommand((command) => GetDao().QueryModelsBySql<V>(command, tuple.Item2), tuple.Item1.ToString());
             }
             return [];
         }
@@ -329,19 +330,16 @@ namespace Frameset.Core.Context
         {
             _temporaryDsName?.Dispose();
         }
-        public void ChangeDs(string _dsName)
+        public void ChangeDs(string _changeName)
         {
-            IAdoDao selectDao = DAOFactory.GetAdoDao(_dsName);
-            if (selectDao == null)
-            {
-                throw new BaseSqlException("dsName " + _dsName + " not registered!");
-            }
-            _temporaryDsName = new ThreadLocal<string>(() => _dsName);
+            IAdoDao selectDao = DAOFactory.GetAdoDao(_changeName);
+
+            _temporaryDsName = new ThreadLocal<string>(() => _changeName);
             string? value = _temporaryDsName.Value;
         }
         public string GetDsName()
         {
-            if (_temporaryDsName != null && _temporaryDsName.IsValueCreated)
+            if (_temporaryDsName is { IsValueCreated: true })
             {
                 string? retDsName = _temporaryDsName.Value;
                 Trace.Assert(!string.IsNullOrWhiteSpace(retDsName));
@@ -354,15 +352,12 @@ namespace Frameset.Core.Context
         }
         public IAdoDao GetDao()
         {
-            if (_temporaryDsName != null && _temporaryDsName.IsValueCreated)
+            if (_temporaryDsName is { IsValueCreated: true })
             {
                 string? retDsName = _temporaryDsName.Value;
                 Trace.Assert(!string.IsNullOrWhiteSpace(retDsName));
                 IAdoDao tempDao = DAOFactory.GetAdoDao(retDsName);
-                if (tempDao == null)
-                {
-                    throw new BaseSqlException("dsName " + _dsName + " not registered!");
-                }
+
                 return tempDao;
             }
             return dao;
@@ -375,10 +370,6 @@ namespace Frameset.Core.Context
         protected virtual void Dispose(bool disposable)
         {
             if (!disposable) return;
-            if (_temporaryDsName != null)
-            {
-                _temporaryDsName.Dispose();
-            }
             _temporaryDsName?.Dispose();
             _autoCommitStatus?.Dispose();
             _submitOnceStatus?.Dispose();
@@ -387,7 +378,6 @@ namespace Frameset.Core.Context
             _fieldContentMap.Clear();
 
             _subTypeMap.Clear();
-            return;
         }
         public string GetContextName()
         {
@@ -436,9 +426,9 @@ namespace Frameset.Core.Context
             return false;
         }
 
-        internal int IncrementExecute(int effectRow, bool executeOK)
+        internal int IncrementExecute(int effectRow, bool executeOk)
         {
-            if (executeOK)
+            if (executeOk)
             {
                 return effectRow + 1;
             }
@@ -446,7 +436,7 @@ namespace Frameset.Core.Context
         }
         protected IMetaObjectHandler? GetObjectHandler()
         {
-            return metaObjectHandler ?? RegServiceContext.GetBean<IMetaObjectHandler>();
+            return metaObjectHandler ?? RegServiceContext.GetBeanNullable<IMetaObjectHandler>();
         }
         protected IUnitofWork GetUnitofWork()
         {
@@ -454,7 +444,7 @@ namespace Frameset.Core.Context
             Trace.Assert(unitofWork != null);
             return unitofWork;
         }
-        protected void Commit(IUnitofWork unitofWork, DbConnection connection, DbTransaction transaction)
+        protected void Commit(IUnitofWork unitofWork)
         {
             try
             {
@@ -488,7 +478,7 @@ namespace Frameset.Core.Context
         }
         protected void CheckThreadTransaction(out IUnitofWork? unitofWork)
         {
-            IHttpContextAccessor? accessor = RegServiceContext.GetBean(typeof(IHttpContextAccessor)) as IHttpContextAccessor;
+            IHttpContextAccessor? accessor = RegServiceContext.GetBeanNullable<IHttpContextAccessor>();
             if (accessor != null)
             {
                 unitofWork = accessor.HttpContext.RequestServices.GetRequiredService<IUnitofWork>();

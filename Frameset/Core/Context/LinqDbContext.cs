@@ -94,7 +94,7 @@ namespace Frameset.Core.Context
         }
         private int ExecuteExpression<T>(EntityExpression<T> expression) where T : BaseEntity
         {
-            SqlExpressionVisitor translate = new SqlExpressionVisitor(GetDao());
+            SqlExpressionVisitor translate = new(GetDao());
             StringBuilder executeSql = new();
 
             if (string.Equals(Constants.UPDATE, expression.Operation, StringComparison.OrdinalIgnoreCase))
@@ -120,7 +120,7 @@ namespace Frameset.Core.Context
             }
             if (!string.Equals(Constants.COUNT, expression.Operation, StringComparison.OrdinalIgnoreCase))
             {
-                return Execute(executeSql.ToString(), translate.Parameters.ToArray());
+                return Execute(executeSql.ToString(), [.. translate.Parameters]);
             }
             else
             {

@@ -78,7 +78,7 @@ public class WeakLruDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IDispo
             {
                 node = null!;
                 _lruDict.TryRemove(key, out _);
-                WeakReference<TValue> weakReference = new WeakReference<TValue>(value);
+                WeakReference<TValue> weakReference = new(value);
                 _lruDict[key] = weakReference;
 
                 bool lockTaken = false;
@@ -235,6 +235,7 @@ public class WeakLruDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IDispo
                 if (lockTaken) _lruSpinLock.Exit();
             }
             _lruDict.Clear();
+            GC.SuppressFinalize(this);
             _isDisposed = true;
         }
     }

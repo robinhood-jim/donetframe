@@ -50,11 +50,8 @@ namespace Frameset.Core.Dao
                     {
                         string? key = entry.Key.ToString();
                         Trace.Assert(!string.IsNullOrWhiteSpace(key));
-                        Dictionary<string, object>? dict1 = entry.Value as Dictionary<string, object>;
+                        Dictionary<string, object>? dict1 = entry.Value as Dictionary<string, object> ?? throw new NotSupportedException("yaml config parse error!");
 
-                        if (dict1 == null)
-                            throw new NotSupportedException("yaml config parse error!");
-                        
                         IAdoDao dao = ConstructWithDict(dict1);
                         containner.Add(key, dao);
                         if (autoConstructDbContext)
@@ -124,7 +121,7 @@ namespace Frameset.Core.Dao
             {
                 dao.VerifyTag = Convert.ToBoolean(verifyObj);
             }
-            if(dict.TryGetValue(Constants.SCHEMA,out object? schemaObj))
+            if (dict.TryGetValue(Constants.SCHEMA, out object? schemaObj))
             {
                 dao.Schema = schemaObj.ToString()!;
             }
@@ -136,21 +133,18 @@ namespace Frameset.Core.Dao
             out string logicColumnStr, out object? validValue, out object? invalidValue)
         {
             StringBuilder builder = new();
-            dbType = string.Empty;
+            dbType = Constants.DEFAULT_DIALECT;
             catalog = string.Empty;
             string? connStr = string.Empty;
             if (dict.TryGetValue(Constants.DBTYPECOLUMN, out object? dbTypeObj))
             {
-                string? dbTypeStr = IsNull(dbTypeObj) ? "Mysql" : dbTypeObj.ToString();
+                string? dbTypeStr = IsNull(dbTypeObj) ? Constants.DEFAULT_DIALECT : dbTypeObj.ToString();
                 if (!string.IsNullOrWhiteSpace(dbTypeStr))
                 {
                     dbType = dbTypeStr;
                 }
             }
-            else
-            {
-                dbType = "Mysql";
-            }
+
             if (dict.TryGetValue("ConnectionString", out object? connStrObj))
             {
                 connStr = connStrObj.ToString();

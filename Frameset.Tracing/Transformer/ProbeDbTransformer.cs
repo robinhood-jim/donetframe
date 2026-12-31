@@ -20,7 +20,7 @@ public class ProbeDbTransformer
         AssemblyLoadContext.Default.Resolving += OnAssemblyResolving;
     }
 
-    private Assembly OnAssemblyResolving(AssemblyLoadContext context, AssemblyName assemblyName)
+    private Assembly? OnAssemblyResolving(AssemblyLoadContext context, AssemblyName assemblyName)
     {
         string detectedName = assemblyName.Name ?? "";
 

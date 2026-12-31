@@ -33,7 +33,7 @@ namespace Frameset.Core.Utils
             }
         }
 
-        internal static string GenerateCreatSql(EntityContent entityContent, IList<FieldContent> fields, AbstractSqlDialect dialect, Dictionary<string, object>? additionalCfgMap)
+        internal static string GenerateCreatSql(EntityContent entityContent, List<FieldContent> fields, AbstractSqlDialect dialect, Dictionary<string, object>? additionalCfgMap)
         {
             StringBuilder builder = new StringBuilder();
             builder.Append("CREATE TABLE ").Append(entityContent.GetTableName()).Append("(\n");

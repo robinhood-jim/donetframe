@@ -10,7 +10,7 @@ namespace Frameset.Core.Scripts;
 
 public class FleeScriptUtils
 {
-    public static IDynamicExpression Compile(IList<DataSetColumnMeta> colmetas, string expression, Type[] addPackages, out ExpressionContext context)
+    public static IDynamicExpression Compile(List<DataSetColumnMeta> colmetas, string expression, Type[] addPackages, out ExpressionContext context)
     {
         context = new ExpressionContext();
         foreach (DataSetColumnMeta columnMeta in colmetas)
@@ -44,7 +44,7 @@ public class FleeScriptUtils
         return context.CompileDynamic(expression);
     }
 
-    public static object EvalDict(IList<DataSetColumnMeta> colmetas, Dictionary<string, object> input, ExpressionContext context,
+    public static object EvalDict(List<DataSetColumnMeta> colmetas, Dictionary<string, object> input, ExpressionContext context,
         IDynamicExpression expression)
     {
         foreach (DataSetColumnMeta columnMeta in colmetas)

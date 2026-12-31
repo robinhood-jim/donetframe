@@ -1,5 +1,4 @@
-﻿using OpenTelemetry.Trace;
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Text.Json;
@@ -35,7 +34,7 @@ public class DbTracer
         if (activity != null)
         {
             activity.SetStatus(ActivityStatusCode.Error, ex.Message);
-            activity.RecordException(ex); // 紀錄詳細的 StackTrace 點
+            activity.AddException(ex);
             activity.Dispose();
         }
     }

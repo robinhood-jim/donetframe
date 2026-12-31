@@ -8,10 +8,10 @@ namespace Frameset.Office.Meta
 {
     public class ShardingStrings : IWritableElement
     {
-        public IList<ShardingString> Values
+        public List<ShardingString> Values
         {
             get; internal set;
-        } = new List<ShardingString>();
+        } = [];
         internal Stream inputStream = null!;
         internal ShardingStrings(Stream inputStream)
         {
@@ -62,7 +62,7 @@ namespace Frameset.Office.Meta
                 }
             }
         }
-        public IList<ShardingString> GetValues()
+        public List<ShardingString> GetValues()
         {
             return Values;
         }
@@ -70,7 +70,7 @@ namespace Frameset.Office.Meta
         public void WriteOut(XmlBufferWriter writer)
         {
             writer.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
-                .Append("<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"10\" uniqueCount=\"").Append(Values.Count + "\">\n");
+                .Append("<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"").Append(Values.Count).Append("\" uniqueCount=\"").Append(Values.Count + "\">\n");
             foreach (ShardingString value in Values)
             {
                 writer.Append("<si><t>").AppendEscaped(value.Value).Append("</t></si>");

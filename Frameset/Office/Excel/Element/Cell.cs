@@ -1,18 +1,20 @@
-﻿using Frameset.Office.Core;
+﻿using Frameset.Core.Utils;
+using Frameset.Office.Core;
 using Frameset.Office.Element;
 using Frameset.Office.Excel.Util;
 using Frameset.Office.Meta;
 using System;
+using System.IO;
 
 namespace Frameset.Office.Excel.Element
 {
     public class Cell
     {
-        public WorkBook workBook
+        public WorkBook CurWorkBook
         {
             get; internal set;
         } = null!;
-        public CellType CellType
+        public CellType CurCellType
         {
             get; internal set;
         }
@@ -23,6 +25,10 @@ namespace Frameset.Office.Excel.Element
         private string? dataFormatId;
         private string? dataFormatString;
         private int style;
+        public Formula? ColFourmual
+        {
+            get; internal set;
+        }
         public Cell()
         {
 
@@ -33,8 +39,8 @@ namespace Frameset.Office.Excel.Element
         }
         public Cell(WorkBook workBook, CellType type, CellAddress address)
         {
-            this.workBook = workBook;
-            this.CellType = type;
+            this.CurWorkBook = workBook;
+            this.CurCellType = type;
             this.address = address;
         }
         public Cell(WorkBook workBook, CellProcessor processor, CellAddress address) : this(workBook, processor.GetCellType(), processor.GetValue(), address, processor.GetFormula(), processor.GetRawValue())
@@ -45,8 +51,8 @@ namespace Frameset.Office.Excel.Element
         public Cell(WorkBook workbook, CellType type, object? value, CellAddress address, string? formula, string rawValue,
              string? dataFormatId, string? dataFormatString)
         {
-            this.workBook = workbook;
-            this.CellType = type;
+            this.CurWorkBook = workbook;
+            this.CurCellType = type;
             this.value = value;
             this.address = address;
             this.formula = formula;
@@ -59,13 +65,17 @@ namespace Frameset.Office.Excel.Element
         {
             this.value = value;
         }
+        public void SetFormula(Formula formula)
+        {
+            ColFourmual = formula;
+        }
 
         public void SetStyle(int style)
         {
             this.style = style;
         }
 
-        public void Write(XmlBufferWriter w, int r, int c)
+        public void Write(XmlBufferWriter w, int sheetIndex, int c, int r)
         {
             if (value != null || style != 0)
             {
@@ -74,62 +84,79 @@ namespace Frameset.Office.Excel.Element
                 {
                     w.Append(" s=\"").Append(style).Append("\"");
                 }
-                if (value != null && !(value.GetType().Equals(typeof(Formula))))
+                if (value != null && CurCellType != CellType.FORMULA)
                 {
-                    w.Append(" t=\"").Append(getCellType(value)).Append("\"");
+                    w.Append(" t=\"").Append(GetCellType(value)).Append("\"");
                 }
                 w.Append(">");
                 if (value != null)
                 {
-                    if (value.GetType().Equals(typeof(Formula)))
+                    switch (CurCellType)
                     {
-                        w.Append("<f>").Append(((Formula)value).GetExpression()).Append("</f>");
-                    }
-                    else if (value.GetType().Equals(typeof(string)))
-                    {
-                        w.Append("<is><t>").AppendEscaped((string)value);
-                        w.Append("</t></is>");
-                    }
-                    else
-                    {
-                        w.Append("<v>");
-                        if (value.GetType().Equals(typeof(ShardingString)))
-                        {
-                            w.Append(((ShardingString)value).Index);
-                        }
-                        else if (value.GetType().Equals(typeof(int)))
-                        {
-                            w.Append((int)value);
-                        }
-                        else if (value.GetType().Equals(typeof(long)))
-                        {
-                            w.Append((long)value);
-                        }
-                        else if (value.GetType().Equals(typeof(double)))
-                        {
-                            w.Append((double)value);
-                        }
-                        else if (value.GetType().Equals(typeof(bool)))
-                        {
-                            w.Append((bool)value ? '1' : '0');
-                        }
-                        else
-                        {
-                            string? str = Convert.ToString(value);
-                            if (!string.IsNullOrWhiteSpace(str))
+                        case CellType.NUMBER:
+                            w.Append("<v>");
+                            if (value.GetType().Equals(typeof(int)))
                             {
-                                w.Append(str);
+                                w.Append((int)value);
                             }
-                        }
-                        w.Append("</v>");
+                            else if (value.GetType().Equals(typeof(long)))
+                            {
+                                w.Append((long)value);
+                            }
+                            else if (value.GetType().Equals(typeof(double)))
+                            {
+                                w.Append((double)value);
+                            }
+                            w.Append("</v>");
+                            break;
+                        case CellType.BOOLEAN:
+                            w.Append("<v>").Append((bool)value ? '1' : '0').Append("</v>");
+                            break;
+                        case CellType.IMAGE:
+                            Picture? picture = null;
+                            if (value is string path)
+                            {
+                                int imageId = CurWorkBook.GetNewImageId();
+                                byte[]? content = GetLocalImage(path);
+                                if (content != null)
+                                    picture = CurWorkBook.Pictures.AddInCell(sheetIndex, imageId, CurWorkBook.GetMediaTempPath(), content, c, r);
+                            }
+                            else if (value is byte[] content)
+                            {
+                                int imageId = CurWorkBook.GetNewImageId();
+                                picture = CurWorkBook.Pictures.AddInCell(sheetIndex, imageId, CurWorkBook.GetMediaTempPath(), content, c, r);
+                            }
+                            else
+                                throw new NotSupportedException("value must be string (localPath) or byte[] for image");
+                            picture?.WriteInCell(w);
+                            break;
+                        case CellType.STRING:
+                            if (value is ShardingString shardingString)
+                            {
+                                w.Append("<v>").Append(shardingString.Index).Append("</v>");
+                            }
+                            else
+                            {
+                                w.Append("<is><t>").AppendEscaped((string)value);
+                                w.Append("</t></is>");
+                            }
+                            break;
                     }
+                }
+                else if (ColFourmual != null)
+                {
+                    w.Append("<f>").Append(ColFourmual.GetExpression()).Append("</f>");
                 }
                 w.Append("</c>");
             }
         }
-        static string getCellType(object value)
+        string GetCellType(object value)
         {
-            if (value.GetType().Equals(typeof(ShardingString)))
+            if (CurCellType == CellType.IMAGE)
+            {
+                return "str";
+            }
+            else if (value.GetType().Equals(typeof(ShardingString)))
             {
                 return "s";
             }
@@ -153,6 +180,22 @@ namespace Frameset.Office.Excel.Element
         public CellAddress GetAddress()
         {
             return address;
+        }
+        private byte[]? GetLocalImage(string path)
+        {
+            try
+            {
+                using FileStream fileStream = new FileStream(path, FileMode.Open);
+                using MemoryStream readStream = new MemoryStream();
+                fileStream.CopyTo(readStream);
+                return readStream.ToArray();
+
+            }
+            catch (FileNotFoundException ex)
+            {
+                LogUtils.Error($"image {path} not found! {ex.Message}");
+            }
+            return null;
         }
     }
 

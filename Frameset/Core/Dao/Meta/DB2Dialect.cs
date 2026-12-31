@@ -5,6 +5,7 @@ using Frameset.Core.Query;
 using IBM.Data.Db2;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Text;
 using System.Threading;
@@ -28,6 +29,50 @@ namespace Frameset.Core.Dao.Meta
         public override string GetSqlNextSequenceValue(string sequenceName)
         {
             return "SELECT NEXT VALUE FOR " + sequenceName + " FROM SYSIBM.SYSDUMMY1";
+        }
+        public override DbParameter WrapProcedureCursor(string column)
+        {
+            return new DB2Parameter(column, DB2Type.Cursor);
+        }
+        public override DbParameter WrapParameterDefine(string column, DbType type)
+        {
+            return new DB2Parameter(column, WrapType(type));
+        }
+        internal DB2Type WrapType(DbType type)
+        {
+            DB2Type type1 = DB2Type.Invalid;
+            type1 = type switch
+            {
+                DbType.AnsiString => DB2Type.VarChar,
+                DbType.String => DB2Type.VarChar,
+                DbType.Binary => DB2Type.Binary,
+                DbType.Byte => DB2Type.Byte,
+                DbType.Boolean => DB2Type.Boolean,
+                DbType.Currency => DB2Type.Decimal,
+                DbType.Date => DB2Type.Date,
+                DbType.DateTime => DB2Type.DateTime,
+                DbType.Decimal => DB2Type.Decimal,
+                DbType.Double => DB2Type.Double,
+                DbType.Guid => DB2Type.VarChar,
+                DbType.Int16 => DB2Type.SmallInt,
+                DbType.Int32 => DB2Type.Integer,
+                DbType.Int64 => DB2Type.BigInt,
+                DbType.Object => DB2Type.Blob,
+                DbType.SByte => DB2Type.Blob,
+                DbType.Single => DB2Type.Float,
+                DbType.Time => DB2Type.Time,
+                DbType.UInt16 => DB2Type.SmallInt,
+                DbType.UInt32 => DB2Type.Integer,
+                DbType.UInt64 => DB2Type.BigInt,
+                DbType.VarNumeric => DB2Type.Numeric,
+                DbType.AnsiStringFixedLength => DB2Type.Char,
+                DbType.StringFixedLength => DB2Type.Char,
+                DbType.Xml => DB2Type.Xml,
+                DbType.DateTime2 => DB2Type.DateTime,
+                DbType.DateTimeOffset => DB2Type.DateTime,
+                _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            };
+            return type1;
         }
         public override string GetConnectionString(DbConnectInfo info)
         {

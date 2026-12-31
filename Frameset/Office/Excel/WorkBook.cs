@@ -2,6 +2,7 @@
 using Frameset.Core.Utils;
 using Frameset.Office.Core;
 using Frameset.Office.Element;
+using Frameset.Office.Excel.Element;
 using Frameset.Office.Excel.Meta;
 using Frameset.Office.Excel.Util;
 using Frameset.Office.Meta;
@@ -15,6 +16,8 @@ using System.Collections.Generic;
 using System.Data;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Frameset.Office.Excel
 {
@@ -36,31 +39,33 @@ namespace Frameset.Office.Excel
         {
             get; internal set;
         } = "1.0";
-        public IList<string> Formats
+        public List<string> Formats
         {
             get; internal set;
-        } = new List<string>();
+        } = [];
+
         OpcPackage opcPackage = null!;
-        internal List<WorkSheet> sheets = new List<WorkSheet>();
-        internal Dictionary<string, WorkSheet> sheetMap = new Dictionary<string, WorkSheet>();
+        internal List<WorkSheet> sheets = [];
+        internal Dictionary<string, WorkSheet> sheetMap = [];
+        internal readonly AtomicInt picIdIncrement = new(1);
+
         public bool Date1904
         {
             get; internal set;
         } = false;
         internal ShardingStrings shardingStrings = null!;
 
-        private Dictionary<int, XmlBufferWriter> sheetWriterMap = new Dictionary<int, XmlBufferWriter>();
+        private Dictionary<int, XmlBufferWriter> sheetWriterMap = [];
         internal XmlBufferWriter writer = null!;
         static string sheetIdPrefix = "rId";
-        internal int maxSheetSize = 0;
         internal string localTmpPath = null!;
         internal CustomProperty properties = new CustomProperty();
 
         internal StyleHolder Holder
         {
             get; set;
-        } = new StyleHolder();
-        internal Dictionary<string, ShardingString> shardingStringMap = new Dictionary<string, ShardingString>();
+        } = new();
+        internal Dictionary<string, ShardingString> shardingStringMap = [];
         internal string workBookPath = null!;
         internal string shardingStringsPath = null!;
         internal string stylePath = null!;
@@ -68,9 +73,9 @@ namespace Frameset.Office.Excel
         public Dictionary<string, string> FormatMap
         {
             get; internal set;
-        } = new Dictionary<string, string>();
-        internal IList<string> formatIdList = new List<string>();
-        internal Dictionary<string, RelationShip> relationShipTypeMap = new Dictionary<string, RelationShip>();
+        } = [];
+        internal List<string> formatIdList = [];
+        internal Dictionary<string, RelationShip> relationShipTypeMap = [];
         internal bool WriteTag
         {
             get; set;
@@ -84,38 +89,38 @@ namespace Frameset.Office.Excel
         {
             get; set;
         } = WorkSheet.MAX_ROWS;
+        internal Pictures Pictures
+        {
+            get; set;
+        } = new();
         protected WorkSheet? currentSheet;
         protected int thresholdSize = 8 * 1024;
         public static readonly int WRITEBUFFERSIZE = 1048576;
+        internal Stream? tmpStream;
+        internal SpinLock SpinLockInstance = new SpinLock(enableThreadOwnerTracking: false);
 
-        public WorkBook(string fileName, ExcelSheetProp prop)
+        public WorkBook(string fileName, bool writeTag, ExcelSheetProp prop)
         {
-            opcPackage = new OpcPackage(fileName);
-            shardingStrings = new ShardingStrings();
-            opcPackage.DoReadInit((zipFile) =>
-            {
-                extractPart();
-                extractStyle(stylePath);
-                opcPackage.ExtractRelationShip(OpcPackage.RelsNameFor(workBookPath), "_rel");
-            });
-            beginRead();
+            SheetProp = prop;
+            tmpStream = new FileStream(fileName, FileMode.OpenOrCreate);
+            DoInit(tmpStream, writeTag);
         }
         public WorkBook(Stream stream, bool writeTag, ExcelSheetProp prop)
         {
             SheetProp = prop;
-            doInit(stream, writeTag);
+            DoInit(stream, writeTag);
         }
         public WorkBook(Stream stream, bool writeTag, Type entityType)
         {
             SheetProp = ExcelSheetProp.FromEntityDefine(entityType);
-            doInit(stream, writeTag);
+            DoInit(stream, writeTag);
         }
         public WorkBook(Stream stream, bool writeTag, IDataReader reader, string timeFormat = "yyyy-MM-dd", Dictionary<string, string>? nameMapping = null)
         {
             SheetProp = ExcelSheetProp.FromDataReader(reader, timeFormat, nameMapping);
-            doInit(stream, writeTag);
+            DoInit(stream, writeTag);
         }
-        private void doInit(Stream stream, bool writeTag)
+        private void DoInit(Stream stream, bool writeTag)
         {
             shardingStrings = new ShardingStrings();
             if (writeTag)
@@ -128,11 +133,11 @@ namespace Frameset.Office.Excel
                 opcPackage = OpcPackage.Read(stream);
                 opcPackage.DoReadInit((zipFile) =>
                 {
-                    extractPart();
-                    extractStyle(stylePath);
+                    ExtractPart();
+                    ExtractStyle(stylePath);
                     opcPackage.ExtractRelationShip(OpcPackage.RelsNameFor(workBookPath), "_rel");
                 });
-                beginRead();
+                BeginRead(SheetProp);
             }
 
             WriteTag = writeTag;
@@ -149,10 +154,11 @@ namespace Frameset.Office.Excel
                 currentSheet = CreateSheet(SheetProp.SheetName + sheetNum ?? "sheet" + sheetNum, SheetProp);
             }
         }
-        void extractPart()
+
+        void ExtractPart()
         {
             string contentTypePath = "[Content_Types].xml";
-            using (XMLStreamReader reader = new XMLStreamReader(opcPackage.GetEntryContent(contentTypePath)))
+            using (XMLStreamReader reader = new(opcPackage.GetEntryContent(contentTypePath)))
             {
                 while (reader.GoTo(() => reader.IsStartElement("Override")))
                 {
@@ -184,11 +190,11 @@ namespace Frameset.Office.Excel
                 }
             }
         }
-        void extractStyle(string stylePath)
+        void ExtractStyle(string stylePath)
         {
             using (XMLStreamReader reader = new XMLStreamReader(opcPackage.GetEntryContent(stylePath)))
             {
-                AtomicBoolean insideCellXfs = new AtomicBoolean(false);
+                AtomicBoolean insideCellXfs = new(false);
                 while (reader.GoTo(() => reader.IsStartElement("numFmt") || reader.IsStartElement("xf") ||
                     reader.IsStartElement("cellXfs") || reader.IsEndElement("cellXfs")))
                 {
@@ -226,7 +232,7 @@ namespace Frameset.Office.Excel
                 }
             }
         }
-        void beginRead()
+        void BeginRead(ExcelSheetProp prop)
         {
             using (XMLStreamReader reader = new XMLStreamReader(opcPackage.GetEntryContent(workBookPath)))
             {
@@ -243,7 +249,7 @@ namespace Frameset.Office.Excel
                     }
                     else if ("sheets".Equals(reader.GetLocalName()))
                     {
-                        reader.Foreach("sheet", "sheets", this.parseSheet);
+                        reader.Foreach("sheet", "sheets", x => ParseSheet(x, prop));
                     }
                     else if ("workbookPr".Equals(reader.GetLocalName()))
                     {
@@ -258,26 +264,29 @@ namespace Frameset.Office.Excel
                 shardingStrings = ShardingStrings.FromStream(opcPackage.GetEntryContent(shardingStringsPath));
             }
         }
-        private void beginFlush()
+        private void BeginFlush()
         {
 
-            writeFileContent("[Content_Types].xml", (w) =>
+            WriteFileContent("[Content_Types].xml", (w) =>
             {
                 w.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>");
-
+                w.Append("<Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"JPG\" ContentType=\"image/.jpg\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/>");
                 w.Append("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>");
                 foreach (WorkSheet ws in sheets)
                 {
-                    int index = getIndex(ws);
+                    int index = GetIndex(ws);
                     w.Append("<Override PartName=\"/xl/worksheets/sheet").Append(index).Append(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
 
                 }
                 w.Append("<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
                 w.Append("<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>");
-
+                if (Pictures.ImageNested)
+                {
+                    w.Append("<Override PartName=\"/xl/cellimages.xml\" ContentType=\"application/vnd.wps-officedocument.cellimage+xml\"/>");
+                }
                 w.Append("</Types>");
             });
-            writeFileContent("_rels/.rels", (w) =>
+            WriteFileContent("_rels/.rels", (w) =>
             {
                 w.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
                 w.Append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
@@ -287,24 +296,37 @@ namespace Frameset.Office.Excel
 
                 w.Append("</Relationships>");
             });
-            writeFileContent("xl/_rels/workbook.xml.rels", (w) =>
+            int addPos = 2;
+            WriteFileContent("xl/_rels/workbook.xml.rels", (w) =>
             {
                 w.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Target=\"sharedStrings.xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings\"/><Relationship Id=\"rId2\" Target=\"styles.xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\"/>");
+
+                if (Pictures.ImageNested)
+                {
+                    w.Append("<Relationship Id=\"rId3\" Type=\"http://www.wps.cn/officeDocument/2020/cellImage\" Target=\"cellimages.xml\"/>");
+                    addPos = 3;
+                }
                 foreach (WorkSheet ws in sheets)
                 {
-                    w.Append("<Relationship Id=\"rId").Append(getIndex(ws) + 2).Append("\" Target=\"worksheets/sheet").Append(getIndex(ws)).Append(".xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"/>");
+                    w.Append("<Relationship Id=\"rId").Append(GetIndex(ws) + addPos).Append("\" Target=\"worksheets/sheet").Append(GetIndex(ws)).Append(".xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"/>");
                 }
                 w.Append("</Relationships>");
             });
-            writeFileContent("xl/sharedStrings.xml", shardingStrings.WriteOut);
-            writeProperty();
-            writeWorkBookFile();
-            writeFileContent("xl/styles.xml", Holder.WriteOut);
+
+            WriteFileContent("xl/sharedStrings.xml", shardingStrings.WriteOut);
+            WriteProperty();
+            WriteWorkBookFile(addPos);
+            WriteFileContent("xl/styles.xml", Holder.WriteOut);
+            if (Pictures.ImageNested)
+            {
+                WriteFileContent("xl/_rels/cellimages.xml.rels", Pictures.WriteDrawingRels);
+                WriteFileContent("xl/cellimages.xml", Pictures.WriteCellImages);
+            }
 
         }
-        void writeProperty()
+        void WriteProperty()
         {
-            writeFileContent("docProps/app.xml", (w) =>
+            WriteFileContent("docProps/app.xml", (w) =>
             {
                 w.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
                 w.Append("<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">");
@@ -337,7 +359,7 @@ namespace Frameset.Office.Excel
                 }
                 w.Append("</Properties>");
             });
-            writeFileContent("docProps/core.xml", (w) =>
+            WriteFileContent("docProps/core.xml", (w) =>
             {
                 w.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>");
                 w.Append("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">");
@@ -373,7 +395,7 @@ namespace Frameset.Office.Excel
                     w.Append("</dc:description>");
                 }
                 w.Append("<dcterms:created xsi:type=\"dcterms:W3CDTF\">");
-                w.Append(DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss.SSSX"));
+                w.Append(DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ssZ"));
                 w.Append("</dcterms:created>");
                 String category = properties.Category;
                 if (category != null)
@@ -385,22 +407,22 @@ namespace Frameset.Office.Excel
                 w.Append("</cp:coreProperties>");
             });
         }
-        private void writeWorkbookSheet(XmlBufferWriter w, WorkSheet ws)
+        private void WriteWorkbookSheet(XmlBufferWriter w, WorkSheet ws, int addPos)
         {
-            w.Append("<sheet name=\"").AppendEscaped(ws.Name).Append("\" r:id=\"rId").Append(getIndex(ws) + 2)
-                    .Append("\" sheetId=\"").Append(getIndex(ws));
+            w.Append("<sheet name=\"").AppendEscaped(ws.Name).Append("\" r:id=\"rId").Append(GetIndex(ws) + addPos)
+                    .Append("\" sheetId=\"").Append(GetIndex(ws));
 
             w.Append("\"/>");
         }
-        void writeWorkBookFile()
+        void WriteWorkBookFile(int addPos)
         {
-            writeFileContent("xl/workbook.xml", (w) =>
+            WriteFileContent("xl/workbook.xml", (w) =>
             {
                 w.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
                         "<workbook " +
                         "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " +
                         "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
-                        "<workbookPr date1904=\"" + Date1904 + "\"/>" +
+                        "<workbookPr date1904=\"" + StringUtils.WriteBoolLowerCase(Date1904) + "\"/>" +
                         "<bookViews>" +
                         "<workbookView activeTab=\"" + ActiveTab + "\"/>" +
                         "</bookViews>" +
@@ -408,23 +430,30 @@ namespace Frameset.Office.Excel
 
                 foreach (WorkSheet ws in sheets)
                 {
-                    writeWorkbookSheet(w, ws);
+                    WriteWorkbookSheet(w, ws, addPos);
                 }
                 w.Append("</sheets>");
                 w.Append("</workbook>");
             });
         }
-        void writeFileContent(String partName, Action<XmlBufferWriter> consumer)
+        void WriteFileContent(String partName, Action<XmlBufferWriter> consumer)
         {
-            lock (opcPackage.OutputStream)
+            bool lockTaken = false;
+            try
             {
-                beginPart(partName);
+                SpinLockInstance.Enter(ref lockTaken);
+                BeginPart(partName);
                 consumer.Invoke(writer);
                 writer.Flush();
                 opcPackage.OutputStream.CloseEntry();
             }
+            finally
+            {
+                if (lockTaken)
+                    SpinLockInstance.Exit();
+            }
         }
-        void beginPart(String partName)
+        void BeginPart(String partName)
         {
             ZipEntry entry = new ZipEntry(partName);
             if (opcPackage.OutputStream != null)
@@ -433,14 +462,28 @@ namespace Frameset.Office.Excel
                 opcPackage.OutputStream.Flush();
             }
         }
-        int getIndex(WorkSheet ws)
+
+        int GetIndex(WorkSheet ws)
         {
             lock (sheets)
             {
                 return sheets.IndexOf(ws) + 1;
             }
         }
-        void parseSheet(XMLStreamReader r)
+        internal int GetNewImageId()
+        {
+            return picIdIncrement.Increment();
+        }
+        internal string GetMediaTempPath()
+        {
+            string mediaPath = localTmpPath + Path.DirectorySeparatorChar + "media";
+            if (!Directory.Exists(mediaPath))
+            {
+                Directory.CreateDirectory(mediaPath);
+            }
+            return mediaPath;
+        }
+        void ParseSheet(XMLStreamReader r, ExcelSheetProp prop)
         {
             string? name = r.GetAttribute("name");
             string? id = r.GetAttribute("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
@@ -460,11 +503,11 @@ namespace Frameset.Office.Excel
             }
             int index = sheets.Count;
             Trace.Assert(!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(sheetId));
-            WorkSheet sheet = new WorkSheet(this, index, id, sheetId, name, sheetVisibility);
+            WorkSheet sheet = new WorkSheet(this, prop, index, id, sheetId, name, sheetVisibility);
             sheets.Add(sheet);
             sheetMap.TryAdd(name, sheet);
         }
-        public void Finish()
+        public async Task FinishAsync()
         {
             if (Finished)
             {
@@ -476,20 +519,33 @@ namespace Frameset.Office.Excel
             }
             if (WriteTag)
             {
-                beginFlush();
+                BeginFlush();
+                ZipOutputStream outputStream = opcPackage.OutputStream;
                 foreach (WorkSheet ws in sheets)
                 {
                     ws.Finish();
-                    ZipOutputStream outputStream = opcPackage.OutputStream;
-                    beginPart("xl/worksheets/sheet" + ws.Index + ".xml");
+                    BeginPart("xl/worksheets/sheet" + ws.Index + ".xml");
                     using (Stream inputStream = new FileStream(localTmpPath + Path.DirectorySeparatorChar + "sheet" + ws.Index + ".xml", FileMode.Open))
                     {
-                        inputStream.CopyTo(outputStream, SheetProp.FlushOutBufferSize ?? WRITEBUFFERSIZE);
+                        await inputStream.CopyToAsync(outputStream, SheetProp.FlushOutBufferSize ?? WRITEBUFFERSIZE);
                     }
                     File.Delete(localTmpPath + Path.DirectorySeparatorChar + "sheet" + ws.Index + ".xml");
                     outputStream.CloseEntry();
                 }
-                Directory.Delete(localTmpPath);
+                if (Pictures.ImageNested)
+                {
+                    var files = Directory.EnumerateFiles(localTmpPath + Path.DirectorySeparatorChar + "media").GetEnumerator();
+                    while (files.MoveNext())
+                    {
+                        string path = files.Current;
+                        string fileName = Path.GetFileName(path);
+                        BeginPart($"xl/media/{fileName}");
+                        using Stream picStream = new FileStream(path, FileMode.Open);
+                        await picStream.CopyToAsync(outputStream, SheetProp.FlushOutBufferSize ?? WRITEBUFFERSIZE);
+                        outputStream.CloseEntry();
+                    }
+                }
+                Directory.Delete(localTmpPath, true);
             }
 
             Finished = true;
@@ -497,9 +553,9 @@ namespace Frameset.Office.Excel
         }
         public MapEnumerator GetMapEnumerator(WorkSheet sheet, ExcelSheetProp prop)
         {
-            return new MapEnumerator(this, getSheetContent(sheet), prop);
+            return new MapEnumerator(this, GetSheetContent(sheet), prop);
         }
-        internal Stream getSheetContent(WorkSheet sheet)
+        internal Stream GetSheetContent(WorkSheet sheet)
         {
             if (opcPackage.RelationShipMap.TryGetValue(sheet.Id, out RelationShip? relationShip))
             {
@@ -516,17 +572,16 @@ namespace Frameset.Office.Excel
             Dispose(true);
             GC.SuppressFinalize(this);
         }
+
         protected virtual void Dispose(bool disposable)
         {
             if (!disposable)
             {
                 return;
             }
-            Finish();
-            if (opcPackage != null)
-            {
-                opcPackage.Dispose();
-            }
+            FinishAsync().Wait();
+            opcPackage.Dispose();
+            tmpStream?.Dispose();
         }
         internal ShardingString AddShardingString(String value)
         {
@@ -538,7 +593,7 @@ namespace Frameset.Office.Excel
             }
             return s1;
         }
-        void beginSheetWrite(WorkSheet sheet, ExcelSheetProp prop)
+        void BeginSheetWrite(WorkSheet sheet, ExcelSheetProp prop)
         {
             int id = sheet.Index;
             Stream outputStream;
@@ -570,7 +625,7 @@ namespace Frameset.Office.Excel
             sheet.SetDefaultStyles(consumer);
             sheets.Add(sheet);
             sheetMap.TryAdd(sheetName, sheet);
-            beginSheetWrite(sheet, prop);
+            BeginSheetWrite(sheet, prop);
             return sheet;
         }
         public WorkSheet GetSheet(String sheetName)
@@ -598,7 +653,7 @@ namespace Frameset.Office.Excel
             }
             while (reader.Read())
             {
-                if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
+                if (totalRow > 0 && (totalRow % MaxRows == 0 || (SheetProp.MaxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(SheetProp.MaxSheetSize, thresholdSize))))
                 {
                     if (Log.IsEnabled(LogEventLevel.Debug))
                     {

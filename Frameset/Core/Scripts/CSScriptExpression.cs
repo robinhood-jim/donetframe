@@ -62,7 +62,7 @@ namespace Frameset.Core.Scripts
             return loadContext.Assemblies
                 .FirstOrDefault(a => a.FullName == assemblyName.FullName);
         }
-        public static SchemaCompilationData ConstructDynamicType(IList<DataSetColumnMeta> columnMetas, string expression)
+        public static SchemaCompilationData ConstructDynamicType(List<DataSetColumnMeta> columnMetas, string expression)
         {
             lock (_lockObject)
             {
@@ -146,7 +146,7 @@ namespace Frameset.Core.Scripts
         }
 
 
-        public static object Eval(IList<DataSetColumnMeta> columnMetas, Dictionary<string, object> valueDict, Type dynamicType, ScriptRunner<object> script)
+        public static object Eval(List<DataSetColumnMeta> columnMetas, Dictionary<string, object> valueDict, Type dynamicType, ScriptRunner<object> script)
         {
             var invokeObj = Activator.CreateInstance(dynamicType);
             foreach (DataSetColumnMeta meta in columnMetas)

@@ -2,7 +2,6 @@
 using Frameset.Office.Element;
 using Frameset.Office.Meta;
 using System;
-using System.Diagnostics;
 
 namespace Frameset.Office.Excel.Util
 {
@@ -60,13 +59,14 @@ namespace Frameset.Office.Excel.Util
 
         public void SetValue(XMLStreamReader r, WorkBook workBook, CellAddress address)
         {
+            Value = null;
             string? seltype = r.GetAttribute("t");
             if (string.IsNullOrWhiteSpace(seltype))
             {
                 seltype = r.GetAttribute("n");
             }
-            Trace.Assert(!string.IsNullOrWhiteSpace(seltype));
-            type = seltype;
+            if (!string.IsNullOrWhiteSpace(seltype))
+                type = seltype;
             StyleString = r.GetAttribute("s");
             this.Address = address;
 

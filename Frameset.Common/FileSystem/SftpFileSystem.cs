@@ -375,15 +375,19 @@ namespace Frameset.Common.FileSystem
                 {
                     canDelete = true;
                 }
-                if (isDir)
+                if (canDelete)
                 {
-                    client.DeleteDirectory(resourcePath);
+                    if (isDir)
+                    {
+                        client.DeleteDirectory(resourcePath);
+                    }
+                    else
+                    {
+                        client.Delete(resourcePath);
+                    }
+                    return true;
                 }
-                else
-                {
-                    client.Delete(resourcePath);
-                }
-                return true;
+                return false;
 
             }
             catch (Exception ex)

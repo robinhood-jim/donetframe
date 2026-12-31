@@ -20,7 +20,7 @@ public class ProbeAgentTransformer
         AssemblyLoadContext.Default.Resolving += OnAssemblyResolving;
     }
 
-    private Assembly OnAssemblyResolving(AssemblyLoadContext context, AssemblyName assemblyName)
+    private Assembly? OnAssemblyResolving(AssemblyLoadContext context, AssemblyName assemblyName)
     {
         string expectedPath = Path.Combine(AppContext.BaseDirectory, $"{assemblyName.Name}.dll");
         if (!File.Exists(expectedPath)) return null;

@@ -129,7 +129,7 @@ namespace Frameset.Core.Context
         /// <param name="queryDict"></param>
         /// <returns></returns>
         DataTable QueryRetDataTable(string sql, Dictionary<string, object> queryDict);
-        void ChangeDs(string dsName);
+        void ChangeDs(string _changeName);
         void RestoreDs();
         string GetDsName();
         /// <summary>

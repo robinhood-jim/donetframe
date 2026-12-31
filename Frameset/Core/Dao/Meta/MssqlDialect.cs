@@ -41,6 +41,47 @@ namespace Frameset.Core.Dao.Meta
         {
             return "dbo";
         }
+
+        public override DbParameter WrapParameterDefine(string column, DbType type)
+        {
+            return new SqlParameter(column, WrapDbType(type));
+        }
+
+        internal SqlDbType WrapDbType(DbType type)
+        {
+            return type switch
+            {
+                DbType.AnsiString => SqlDbType.VarChar,
+                DbType.Binary => SqlDbType.Binary,
+                DbType.Byte => SqlDbType.Bit,
+                DbType.Boolean => SqlDbType.Int,
+                DbType.Currency => SqlDbType.Decimal,
+                DbType.Date => SqlDbType.Date,
+                DbType.DateTime => SqlDbType.DateTime,
+                DbType.Decimal => SqlDbType.Decimal,
+                DbType.Double => SqlDbType.Decimal,
+                DbType.Guid => SqlDbType.VarChar,
+                DbType.Int16 => SqlDbType.SmallInt,
+                DbType.Int32 => SqlDbType.Int,
+                DbType.Int64 => SqlDbType.BigInt,
+                DbType.Object => SqlDbType.VarBinary,
+                DbType.SByte => SqlDbType.Binary,
+                DbType.Single => SqlDbType.Float,
+                DbType.String => SqlDbType.VarChar,
+                DbType.Time => SqlDbType.Time,
+                DbType.UInt16 => SqlDbType.SmallInt,
+                DbType.UInt32 => SqlDbType.Int,
+                DbType.UInt64 => SqlDbType.BigInt,
+                DbType.VarNumeric => SqlDbType.Decimal,
+                DbType.AnsiStringFixedLength => SqlDbType.Char,
+                DbType.StringFixedLength => SqlDbType.Char,
+                DbType.Xml => SqlDbType.Xml,
+                DbType.DateTime2 => SqlDbType.DateTime2,
+                DbType.DateTimeOffset => SqlDbType.DateTimeOffset,
+                _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            };
+        }
+
         public override string GetConnectionString(DbConnectInfo info)
         {
             SqlConnectionStringBuilder builder = new SqlConnectionStringBuilder();
@@ -54,6 +95,10 @@ namespace Frameset.Core.Dao.Meta
             AppendPoolingCfg(info, builder);
             AppendOptions(info, builder);
             return builder.ConnectionString;
+        }
+        public override DbParameter? WrapProcedureCursor(string column)
+        {
+            return null;
         }
         public override List<ColumnMeta> GetMeta(DataTable table)
         {

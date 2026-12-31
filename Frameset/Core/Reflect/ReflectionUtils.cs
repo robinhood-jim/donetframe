@@ -80,20 +80,20 @@ namespace Frameset.Core.Reflect
                 binder: null,
                 types: [key.paramType],
                 modifiers: null);
-            if (methodInfo == null)
+            if (methodInfo != null)
             {
-                throw new NotSupportedException($"method {key.methodName} not found in class");
-            }
-            ParameterExpression instanceParam = Expression.Parameter(typeof(object), "instance");
-            ParameterExpression argParam = Expression.Parameter(typeof(object), "arg");
-            UnaryExpression typedInstance = Expression.Convert(instanceParam, key.selType);
-            UnaryExpression typedArg = Expression.Convert(argParam, key.paramType);
+                ParameterExpression instanceParam = Expression.Parameter(typeof(object), "instance");
+                ParameterExpression argParam = Expression.Parameter(typeof(object), "arg");
+                UnaryExpression typedInstance = Expression.Convert(instanceParam, key.selType);
+                UnaryExpression typedArg = Expression.Convert(argParam, key.paramType);
 
-            MethodCallExpression call = Expression.Call(typedInstance, methodInfo, typedArg);
-            Expression body = methodInfo.ReturnType == typeof(void)
-               ? Expression.Block(call, Expression.Constant(null, typeof(object)))
-               : Expression.Convert(call, typeof(object));
-            return Expression.Lambda<Func<object, object, object?>>(body, instanceParam, argParam).Compile();
+                MethodCallExpression call = Expression.Call(typedInstance, methodInfo, typedArg);
+                Expression body = methodInfo.ReturnType == typeof(void)
+                   ? Expression.Block(call, Expression.Constant(null, typeof(object)))
+                   : Expression.Convert(call, typeof(object));
+                return Expression.Lambda<Func<object, object, object?>>(body, instanceParam, argParam).Compile();
+            }
+            throw new NotSupportedException($"method {key.methodName} not found in class");
 
         }
         private static Func<object, object, object?> CreateOneParamGenericMethod((Type selType, string methodName, Type methodGenericType, Type paramType) key)
@@ -102,22 +102,22 @@ namespace Frameset.Core.Reflect
                 binder: null,
                 types: [key.paramType],
                 modifiers: null);
-            if (methodInfo == null)
+            if (methodInfo != null)
             {
-                throw new NotSupportedException($"method {key.methodName} not found in class");
+                var genericMethod = methodInfo.MakeGenericMethod(key.methodGenericType);
+
+                ParameterExpression instanceParam = Expression.Parameter(typeof(object), "instance");
+                ParameterExpression argParam = Expression.Parameter(typeof(object), "arg");
+                UnaryExpression typedInstance = Expression.Convert(instanceParam, key.selType);
+                UnaryExpression typedArg = Expression.Convert(argParam, key.paramType);
+
+                MethodCallExpression call = Expression.Call(typedInstance, genericMethod, typedArg);
+                Expression body = methodInfo.ReturnType == typeof(void)
+                   ? Expression.Block(call, Expression.Constant(null, typeof(object)))
+                   : Expression.Convert(call, typeof(object));
+                return Expression.Lambda<Func<object, object, object?>>(body, instanceParam, argParam).Compile();
             }
-            var genericMethod = methodInfo.MakeGenericMethod(key.methodGenericType);
-
-            ParameterExpression instanceParam = Expression.Parameter(typeof(object), "instance");
-            ParameterExpression argParam = Expression.Parameter(typeof(object), "arg");
-            UnaryExpression typedInstance = Expression.Convert(instanceParam, key.selType);
-            UnaryExpression typedArg = Expression.Convert(argParam, key.paramType);
-
-            MethodCallExpression call = Expression.Call(typedInstance, genericMethod, typedArg);
-            Expression body = methodInfo.ReturnType == typeof(void)
-               ? Expression.Block(call, Expression.Constant(null, typeof(object)))
-               : Expression.Convert(call, typeof(object));
-            return Expression.Lambda<Func<object, object, object?>>(body, instanceParam, argParam).Compile();
+            throw new NotSupportedException($"method {key.methodName} not found in class");
 
         }
         private static Func<object, object, object, object?> CreateTwoParamMethod((Type selType, string methodName, Type firstParamType, Type secondParamType) key)

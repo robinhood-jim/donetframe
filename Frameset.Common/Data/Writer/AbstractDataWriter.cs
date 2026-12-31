@@ -28,7 +28,7 @@ namespace Frameset.Common.Data.Writer
             get; internal set;
         }
 
-        internal Stream outputStream = null!;
+        internal Stream? outputStream ;
         internal StreamWriter writer = null!;
         internal bool useWriter = false;
         internal bool useRawOutputStream = false;
@@ -50,16 +50,13 @@ namespace Frameset.Common.Data.Writer
                 return;
             }
             FinishWrite();
-            if (writer != null)
+            if (outputStream != null)
             {
                 if (outputStream.CanWrite)
                 {
                     writer.Flush();
                 }
                 writer.Close();
-            }
-            if (outputStream != null)
-            {
                 if (FileSystem is HDFSFileSystem)
                 {
                     FileSystem.FinishWrite(outputStream, MetaDefine.Path);

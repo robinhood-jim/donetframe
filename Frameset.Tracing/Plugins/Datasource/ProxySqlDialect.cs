@@ -1,6 +1,7 @@
 ﻿using Frameset.Core.Common;
 using Frameset.Core.Dao.Meta;
 using Frameset.Core.Query;
+using System.Data;
 using System.Data.Common;
 
 namespace Frameset.Tracing.Plugins.Datasource;
@@ -71,6 +72,11 @@ public class ProxySqlDialect : AbstractSqlDialect, ISqlDialect
     public override DbParameter WrapParameter(string column, object value)
     {
         return proxyDialect.WrapParameter(column, value);
+    }
+
+    public override DbParameter WrapParameterDefine(string column, DbType type)
+    {
+        throw new NotImplementedException();
     }
 
     public override Constants.DbType GetDbType()

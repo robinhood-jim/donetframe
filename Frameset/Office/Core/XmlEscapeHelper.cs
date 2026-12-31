@@ -58,10 +58,7 @@ namespace Frameset.Office.Core
                         Trace.Assert(!string.IsNullOrWhiteSpace(str));
                         return str;
                     }
-                    else
-                    {
-                        return ((char)c).ToString();
-                    }
+                    return ((char)c).ToString();
             }
         }
     }

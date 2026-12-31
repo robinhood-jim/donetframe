@@ -18,7 +18,7 @@ namespace Frameset.Office.Meta
             this.font = (font == 0 && original != null) ? original.font : font;
             this.fill = (fill == 0 && original != null) ? original.fill : fill;
             this.border = (border == 0 && original != null) ? original.border : border;
-            this.alignment = (original != null) ? original.alignment : alignment;
+            this.alignment = (original != null) && original.alignment != null ? original.alignment : alignment;
         }
 
         public override bool Equals(object? obj)
@@ -38,7 +38,8 @@ namespace Frameset.Office.Meta
 
         public void WriteOut(XmlBufferWriter w)
         {
-            w.Append("<xf numFmtId=\"").Append(valueFormatting).Append("\" fontId=\"").Append(font).Append("\" fillId=\"").Append(fill).Append("\" borderId=\"").Append(border).Append("\" xfId=\"0\"");
+            int toFillId = fill;//fill > 0 ? fill - 1 : fill;
+            w.Append("<xf numFmtId=\"").Append(valueFormatting).Append("\" fontId=\"").Append(font).Append("\" fillId=\"").Append(toFillId).Append("\" borderId=\"").Append(border).Append("\" xfId=\"0\"");
             if (border != 0)
             {
                 w.Append(" applyBorder=\"true\"");
@@ -47,21 +48,15 @@ namespace Frameset.Office.Meta
             if (alignment == null)
             {
                 w.Append("/>");
-                return;
             }
-            if (alignment != null)
+            else
             {
                 w.Append(" applyAlignment=\"true\"");
-            }
-
-
-            w.Append(">");
-            if (alignment != null)
-            {
+                w.Append(">");
                 alignment.WriteOut(w);
+                w.Append("</xf>");
             }
 
-            w.Append("</xf>");
         }
     }
     public enum CellType
@@ -71,6 +66,7 @@ namespace Frameset.Office.Meta
         FORMULA,
         ERROR,
         BOOLEAN,
+        IMAGE,
         EMPTY
     }
 }

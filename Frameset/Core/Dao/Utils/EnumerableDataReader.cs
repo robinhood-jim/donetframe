@@ -18,7 +18,7 @@ namespace Frameset.Core.Dao.Utils
     {
         private List<DataSetColumnMeta> columnMetas = [];
         private DataTable dataTable = null!;
-        private IList<FieldContent> fields = null!;
+        private List<FieldContent> fields = null!;
         private IEnumerator<T>? records;
         private Type modelType;
         private bool usingMap = false;
@@ -35,7 +35,7 @@ namespace Frameset.Core.Dao.Utils
         private string tableName = null!;
         private Dictionary<string, string> mappingField = [];
 
-        public EnumerableDataReader(IAdoDao dao, DbConnection connection, EntityContent entityContent, IList<FieldContent> fieldContents, IEnumerable<T> enums)
+        public EnumerableDataReader(IAdoDao dao, DbConnection connection, EntityContent entityContent, List<FieldContent> fieldContents, IEnumerable<T> enums)
         {
             modelType = typeof(T);
             methodMap = AnnotationUtils.ReflectObject(modelType);

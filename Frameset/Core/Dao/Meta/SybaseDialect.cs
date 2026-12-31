@@ -2,6 +2,7 @@
 using Frameset.Core.Common;
 using Frameset.Core.Query;
 using System;
+using System.Data;
 using System.Data.Common;
 using System.Text;
 
@@ -54,11 +55,54 @@ namespace Frameset.Core.Dao.Meta
             return new AseDataAdapter();
         }
 
+        public override DbParameter WrapParameterDefine(string column, DbType type)
+        {
+            return new AseParameter(column, WrapDbtype(type));
+        }
+
+        internal AseDbType WrapDbtype(DbType type)
+        {
+            return type switch
+            {
+                DbType.AnsiString => AseDbType.VarChar,
+                DbType.Binary => AseDbType.Binary,
+                DbType.Byte => AseDbType.Bit,
+                DbType.Boolean => AseDbType.Integer,
+                DbType.Currency => AseDbType.Decimal,
+                DbType.Date => AseDbType.Date,
+                DbType.DateTime => AseDbType.DateTime,
+                DbType.Decimal => AseDbType.Decimal,
+                DbType.Double => AseDbType.Double,
+                DbType.Guid => AseDbType.VarChar,
+                DbType.Int16 => AseDbType.SmallInt,
+                DbType.Int32 => AseDbType.Integer,
+                DbType.Int64 => AseDbType.BigInt,
+                DbType.Object => AseDbType.Binary,
+                DbType.SByte => AseDbType.Binary,
+                DbType.Single => AseDbType.Numeric,
+                DbType.String => AseDbType.VarChar,
+                DbType.Time => AseDbType.Time,
+                DbType.UInt16 => AseDbType.SmallInt,
+                DbType.UInt32 => AseDbType.Integer,
+                DbType.UInt64 => AseDbType.BigInt,
+                DbType.VarNumeric => AseDbType.Numeric,
+                DbType.AnsiStringFixedLength => AseDbType.Char,
+                DbType.StringFixedLength => AseDbType.Char,
+                DbType.Xml => AseDbType.Text,
+                DbType.DateTime2 => AseDbType.DateTime,
+                DbType.DateTimeOffset => AseDbType.DateTime,
+                _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            };
+        }
+
         public override DbCommand GetDbCommand(DbConnection connection, string sql)
         {
             return new AseCommand(sql, (AseConnection)connection);
         }
-
+        public override DbParameter? WrapProcedureCursor(string column)
+        {
+            return null;
+        }
         public override DbCommand GetDbCommand(DbConnection connection, string sql, DbTransaction transaction)
         {
             return new AseCommand(sql, (AseConnection)connection, (AseTransaction)transaction);

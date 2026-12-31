@@ -10,6 +10,7 @@ using Serilog;
 using Serilog.Events;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Text;
 using System.Threading;
@@ -21,6 +22,15 @@ namespace Frameset.Core.Dao.Meta
         public ClickHouseDialect()
         {
         }
+
+        public override DbParameter WrapParameterDefine(string column, DbType type)
+        {
+            ClickHouseDbParameter parameter = new ClickHouseDbParameter();
+            parameter.ParameterName = column;
+            parameter.DbType = type;
+            return parameter;
+        }
+
         public override string GetConnectionString(DbConnectInfo info)
         {
             ClickHouseConnectionStringBuilder builder = new();

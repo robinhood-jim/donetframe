@@ -13,7 +13,7 @@ namespace Frameset.Office.Excel
     public class SingleWorkBook : WorkBook
     {
 
-        public SingleWorkBook(string filePath, ExcelSheetProp prop) : base(filePath, prop)
+        public SingleWorkBook(string filePath, bool readWriteTag, ExcelSheetProp prop) : base(filePath, readWriteTag, prop)
         {
 
         }
@@ -37,7 +37,7 @@ namespace Frameset.Office.Excel
             {
                 throw new ConfigMissingException("Please call BeginWrite first");
             }
-            if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
+            if (totalRow > 0 && (totalRow % MaxRows == 0 || (SheetProp.MaxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(SheetProp.MaxSheetSize, thresholdSize))))
             {
                 if (Log.IsEnabled(LogEventLevel.Debug))
                 {
@@ -57,7 +57,7 @@ namespace Frameset.Office.Excel
             {
                 throw new ConfigMissingException("Please call BeginWrite first");
             }
-            if (totalRow > 0 && (totalRow % MaxRows == 0 || (maxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(maxSheetSize, thresholdSize))))
+            if (totalRow > 0 && (totalRow % MaxRows == 0 || (SheetProp.MaxSheetSize > 0 && GetSheet(currentSheet.Index)!.GetWriter().ShouldClose(SheetProp.MaxSheetSize, thresholdSize))))
             {
                 if (Log.IsEnabled(LogEventLevel.Debug))
                 {

@@ -15,6 +15,7 @@ namespace Frameset.Common.Data.Writer
         private OrcWriter orcWriter = null!;
         private Type dynamicType = null!;
         private Dictionary<string, PropertyInfo> propMap = [];
+        private WriterConfiguration _configuration;
 
 
         public OrcDataWriter(DataCollectionDefine define, IFileSystem fileSystem) : base(define, fileSystem)
@@ -27,7 +28,6 @@ namespace Frameset.Common.Data.Writer
 
         public OrcDataWriter(IFileSystem fileSystem, string processPath) : base(fileSystem, processPath)
         {
-            Trace.Assert(!IsReturnDictionary());
             Identifier = Constants.FileFormatType.ORC;
             useRawOutputStream = true;
             Initalize();
@@ -35,6 +35,7 @@ namespace Frameset.Common.Data.Writer
         internal sealed override void Initalize()
         {
             base.Initalize();
+            _configuration = new WriterConfiguration();
             if (IsReturnDictionary())
             {
                 string assignClassName = ResourceConstants.DYNAMICCLASSPREFIX + DateTime.Now.Second;
@@ -51,13 +52,13 @@ namespace Frameset.Common.Data.Writer
                 {
                     propMap.TryAdd(info.Name, info);
                 }
-                WriterConfiguration configuration = new WriterConfiguration();
+                
             }
             else
             {
                 dynamicType = typeof(T);
             }
-            orcWriter = new OrcWriter(dynamicType, outputStream, new WriterConfiguration());
+            orcWriter = new OrcWriter(dynamicType, outputStream, _configuration);
         }
 
         public override void FinishWrite()

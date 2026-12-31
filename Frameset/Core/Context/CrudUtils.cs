@@ -22,7 +22,7 @@ namespace Frameset.Core.Context
 {
     public class CrudUtils
     {
-        internal static void WrapSubEntity<V>(AbstractDbContext dbContext, Type entityType, List<V> retList, IList<FieldContent> fields) where V : BaseEntity
+        internal static void WrapSubEntity<V>(AbstractDbContext dbContext, Type entityType, List<V> retList, List<FieldContent> fields) where V : BaseEntity
         {
             FieldContent pkColumn = EntityReflectUtils.GetPrimaryKey(entityType);
             Dictionary<string, FieldContent> fieldMap = EntityReflectUtils.GetFieldsMap(entityType);

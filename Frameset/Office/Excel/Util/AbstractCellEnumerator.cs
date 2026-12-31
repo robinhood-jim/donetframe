@@ -388,7 +388,7 @@ namespace Frameset.Office.Excel.Util
 
         public virtual bool MoveNext()
         {
-            if (reuseCurrent)
+            if (!reuseCurrent)
             {
                 current = Activator.CreateInstance<T>();
             }

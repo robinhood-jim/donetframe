@@ -6,12 +6,18 @@ namespace Frameset.Office.Meta
 {
     public class RelationShips : AbstractWritableElement
     {
-        internal IList<RelationShip> relationShips = new List<RelationShip>();
+        internal List<RelationShip> relationShips = [];
+        public static readonly string TYPE_OF_HYPERLINK = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
+        public static readonly string TYPE_OF_DRAWING = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing";
+        public static readonly string TYPE_OF_COMMENTS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments";
+        public static readonly string TYPE_OF_VMLDRAWING = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing";
+        public static readonly string TYPE_OF_TABLE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table";
+
         public void AddRelationShip(RelationShip relationShip)
         {
             relationShips.Add(relationShip);
         }
-        public IList<RelationShip> GetRelationShips()
+        public List<RelationShip> GetRelationShips()
         {
             return relationShips;
         }

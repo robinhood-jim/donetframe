@@ -11,7 +11,7 @@
         {
             return expression;
         }
-        public void setExpression(string expression)
+        public void SetExpression(string expression)
         {
             this.expression = expression;
         }

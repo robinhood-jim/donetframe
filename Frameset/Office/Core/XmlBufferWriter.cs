@@ -102,13 +102,8 @@ namespace Frameset.Office.Core
 
         public void Dispose()
         {
-
-            if (outStream != null)
-            {
-                Flush();
-                outStream.Close();
-            }
-
+            Flush();
+            outStream.Close();
         }
     }
 }

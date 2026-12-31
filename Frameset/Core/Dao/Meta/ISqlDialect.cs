@@ -15,10 +15,11 @@ public interface ISqlDialect
     DbConnection GetDbConnection(string connectStr);
     DbCommand GetDbCommand(DbConnection connection, string sql);
     DbCommand GetDbCommand(DbConnection connection, string sql, DbTransaction transaction);
-
     DbCommand GetDbCommand(DbConnection connection);
     DbParameter WrapParameter(int pos, object value);
     DbParameter WrapParameter(string column, object value);
+    DbParameter WrapParameterDefine(string column, DbType type);
+    DbParameter? WrapProcedureCursor(string column);
     bool SupportAutoIncrement();
     bool SupportSequence();
     long QueryIdentityByTable(IAdoDao dao, DbConnection connection, string schema, string tableName);

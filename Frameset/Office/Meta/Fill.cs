@@ -1,7 +1,6 @@
 ﻿using Frameset.Office.Core;
 using Frameset.Office.Element;
 using System;
-using System.Diagnostics;
 
 namespace Frameset.Office.Meta
 {
@@ -16,7 +15,7 @@ namespace Frameset.Office.Meta
         public static readonly Fill DARKGRAY = new Fill("darkGray", null, true);
         public static readonly Fill BLACK = new Fill("black", null, true);
 
-        Fill(string patternType, string? colorRgb, bool fg)
+        public Fill(string patternType, string? colorRgb, bool fg)
         {
             this.patternType = patternType;
             this.colorRgb = colorRgb;
@@ -40,13 +39,16 @@ namespace Frameset.Office.Meta
         public void WriteOut(XmlBufferWriter w)
         {
             w.Append("<fill><patternFill patternType=\"").Append(patternType).Append("\"");
-            if (indexed != null)
+            if (colorRgb == null)
+            {
+                w.Append("/>");
+            }
+            else if (indexed != null)
             {
                 w.Append("><").Append(fg ? "fg" : "bg").Append("Color indexed=\"").Append(Convert.ToString(indexed)!).Append("\"/></patternFill>");
             }
             else
             {
-                Trace.Assert(!string.IsNullOrWhiteSpace(colorRgb));
                 w.Append("><").Append(fg ? "fg" : "bg").Append("Color rgb=\"").Append(colorRgb).Append("\"/></patternFill>");
             }
             w.Append("</fill>");

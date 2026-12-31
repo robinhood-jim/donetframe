@@ -16,7 +16,7 @@ namespace Frameset.Common.FileSystem.utils
         private readonly string? userName;
         private readonly string? useToken;
         private readonly AuthType type = AuthType.USERNAME;
-        private long count = 1;
+        //private long count = 1;
         public HdfsClient(DataCollectionDefine define, HttpMessageHandler? handler = null)
         {
             Debug.Assert(!define.ResourceConfig.IsNullOrEmpty());

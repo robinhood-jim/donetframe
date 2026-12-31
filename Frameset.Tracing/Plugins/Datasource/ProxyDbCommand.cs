@@ -1,4 +1,5 @@
-﻿using Frameset.Core.Utils;
+﻿using Frameset.Core.Exceptions;
+using Frameset.Core.Utils;
 using Frameset.Tracing.Tracer;
 using System.Data;
 using System.Data.Common;
@@ -17,10 +18,12 @@ public class ProxyDbCommand : DbCommand
     {
         this.proxyCommand = proxyCommand;
         this.dbConnection = connection;
-        proxyClassName = this.proxyCommand.GetType().FullName;
+        string? proxyName = this.proxyCommand.GetType().FullName;
+        System.Diagnostics.Trace.Assert(!string.IsNullOrWhiteSpace(proxyName));
+        proxyClassName = proxyName;
     }
 
-
+#pragma warning disable 108
     public override void Cancel()
     {
         proxyCommand.Cancel();
@@ -42,7 +45,7 @@ public class ProxyDbCommand : DbCommand
         Activity? activity = null;
         try
         {
-            activity = (Activity)GlobalTracer.StartTrace(proxyClassName + ".ExecuteNonQuery");
+            activity = GlobalTracer.StartTrace(proxyClassName + ".ExecuteNonQuery") as Activity;
             Trace(activity);
             int retValue = proxyCommand.ExecuteNonQuery();
             return retValue;
@@ -64,7 +67,7 @@ public class ProxyDbCommand : DbCommand
         Activity? activity = null;
         try
         {
-            activity = (Activity)GlobalTracer.StartTrace(proxyClassName + ".ExecuteReader");
+            activity = GlobalTracer.StartTrace(proxyClassName + ".ExecuteReader") as Activity;
             Trace(activity);
 
             DbDataReader reader = proxyCommand.ExecuteReader(behavior);
@@ -74,12 +77,13 @@ public class ProxyDbCommand : DbCommand
         {
             GlobalTracer.FailedTrace(activity, ex);
             LogUtils.Error(ex.Message);
+            throw new BaseSqlException(ex.Message, ex);
         }
         finally
         {
             GlobalTracer.EndTrace(activity);
         }
-        return null;
+
     }
 
 
@@ -136,9 +140,9 @@ public class ProxyDbCommand : DbCommand
         Activity? activity = null;
         try
         {
-            activity = (Activity)GlobalTracer.StartTrace(proxyClassName + ".ExecuteScalar");
+            activity = GlobalTracer.StartTrace(proxyClassName + ".ExecuteScalar") as Activity;
             Trace(activity);
-            object value = proxyCommand.ExecuteScalar();
+            object? value = proxyCommand.ExecuteScalar();
             return value;
         }
         catch (Exception ex)
@@ -163,7 +167,7 @@ public class ProxyDbCommand : DbCommand
     {
         proxyCommand.Dispose();
     }
-
+#pragma warning restore 108
     protected void Trace(Activity? activity)
     {
         activity?.AddTag("sql", proxyCommand.CommandText);

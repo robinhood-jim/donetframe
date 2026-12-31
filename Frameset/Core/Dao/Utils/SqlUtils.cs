@@ -129,7 +129,7 @@ namespace Frameset.Core.Dao.Utils
             builder.Append("insert into ");
             StringBuilder columnsBuilder = new StringBuilder();
             StringBuilder valuesBuilder = new StringBuilder();
-            IList<DbParameter> parameters = new List<DbParameter>();
+            List<DbParameter> parameters = new List<DbParameter>();
 
             builder.Append(entityContent.GetTableName());
             foreach (FieldContent content in fields)
@@ -188,7 +188,7 @@ namespace Frameset.Core.Dao.Utils
                     else
                     {
                         whereSegment.Append(" where " + content.FieldName + $"={perfix}id");
-                        parameters.Add(dao.GetDialect().WrapParameter("id", realVal));
+                        parameters.Add(dao.GetDialect().WrapParameter($"{perfix}id", realVal));
                     }
                 }
             }
@@ -500,7 +500,7 @@ namespace Frameset.Core.Dao.Utils
             get; set;
         } = false;
 
-        public IList<object> ParamObjects
+        public List<object> ParamObjects
         {
             get; set;
         } = null!;
@@ -542,7 +542,7 @@ namespace Frameset.Core.Dao.Utils
         {
             get; set;
         } = null!;
-        public IList<DbParameter> Parameters
+        public List<DbParameter> Parameters
         {
             get; set;
         } = [];

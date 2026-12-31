@@ -1,6 +1,7 @@
 ﻿using Frameset.Core.Common;
 using Frameset.Core.Dao.Utils;
 using Frameset.Core.Exceptions;
+using Frameset.Core.Utils;
 using Frameset.Office.Core;
 using Frameset.Office.Element;
 using Frameset.Office.Excel.Element;
@@ -12,6 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Text;
 
 namespace Frameset.Office.Excel
 {
@@ -58,14 +60,14 @@ namespace Frameset.Office.Excel
         {
             get; internal set;
         } = [];
-        public IList<DataValidation> DataValidations
+        public List<DataValidation> DataValidations
         {
             get; internal set;
-        } = new List<DataValidation>();
+        } = [];
         public Dictionary<int, double> ColWidths
         {
             get; internal set;
-        } = new Dictionary<int, double>();
+        } = [];
 
         public bool FitToPage
         {
@@ -75,10 +77,10 @@ namespace Frameset.Office.Excel
         {
             get; internal set;
         } = false;
-        public Cell[] CurrentCells
+        public Cell[]? CurrentCells
         {
             get; internal set;
-        } = null!;
+        }
         public int CurrentRowNum
         {
             get; internal set;
@@ -86,7 +88,7 @@ namespace Frameset.Office.Excel
         public List<int> Styles
         {
             get; internal set;
-        } = new List<int>();
+        } = [];
         public ExcelSheetProp Prop
         {
             get; internal set;
@@ -95,18 +97,26 @@ namespace Frameset.Office.Excel
         {
             get; internal set;
         } = false;
+
         Font defaultFont = null!;
         Fill defaultFill = null!;
-        Border defaultBorder = null!;
-        Alignment defaultAlignment = null!;
+        Border? defaultBorder ;
+        Alignment? defaultAlignment;
 
-        internal XmlBufferWriter w = null!;
+        internal XmlBufferWriter? w ;
         internal Dictionary<string, List<CellFormula>> formualMap = [];
         internal WorkSheet(WorkBook workBook, ExcelSheetProp prop, int index, string id, string sheetId, string name, SheetVisibility visibility) : this(workBook, index, id, sheetId, name, visibility)
         {
             this.Prop = prop;
+            for (int i = 0; i < prop.CellProps.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(prop.CellProps[i].ValidationFormual))
+                {
+                    AddListDataValidation(i, prop.StartRow, prop.CellProps[i].ValidationFormual);
+                }
+            }
         }
-        internal WorkSheet(WorkBook workBook, int index, string id, string sheetId, string name, SheetVisibility visibility)
+        private WorkSheet(WorkBook workBook, int index, string id, string sheetId, string name, SheetVisibility visibility)
         {
             this.Index = index;
             this.Id = id;
@@ -130,12 +140,10 @@ namespace Frameset.Office.Excel
         }
         internal void WriteHeader(XmlBufferWriter w)
         {
-
             w.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
             w.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
             w.Append("<sheetPr filterMode=\"" + "false" + "\">");
-
-            w.Append("<pageSetUpPr fitToPage=\"" + FitToPage + "\" " + "autoPageBreaks=\"" + AutoPageBreaks + "\"/></sheetPr>");
+            w.Append("<pageSetUpPr fitToPage=\"" + StringUtils.WriteBoolLowerCase(FitToPage) + "\" " + "autoPageBreaks=\"" + StringUtils.WriteBoolLowerCase(AutoPageBreaks) + "\"/></sheetPr>");
             w.Append("<dimension ref=\"A1\"/>");
             w.Append("<sheetViews><sheetView workbookViewId=\"0\">");
             w.Append("</sheetView>");
@@ -150,11 +158,11 @@ namespace Frameset.Office.Excel
                 CurrentCells = new Cell[prop.CellProps.Count];
                 for (int i = 0; i < prop.CellProps.Count; i++)
                 {
-                    Cell cell = new Cell(WorkBookObj, OpcPackage.ParseCellType(prop.CellProps[i]), new CellAddress(CurrentRowNum, i + 1));
+                    Cell cell = new(WorkBookObj, OpcPackage.ParseCellType(prop.CellProps[i]), new CellAddress(CurrentRowNum, i + 1));
                     cell.SetStyle(Styles[i]);
                     if (prop.CellProps[i].ColumnType.Equals(Constants.MetaType.FORMULA))
                     {
-                        cell.SetValue(new Formula(prop.CellProps[i].Formula));
+                        cell.SetFormula(new Formula(prop.CellProps[i].Formula));
                     }
                     CurrentCells[i] = cell;
                 }
@@ -163,14 +171,11 @@ namespace Frameset.Office.Excel
             {
                 return CurrentCells[col];
             }
-            else
-            {
-                throw new ExcelException("row over excel define columns");
-            }
+            throw new ExcelException("row over excel define columns");
         }
         internal void WriteTitle(XmlBufferWriter w, ExcelSheetProp prop)
         {
-            w.Append("<row r=\"").Append(CurrentRowNum).Append("\" s=\"1\" >");
+            w.Append("<row r=\"").Append(CurrentRowNum).Append("\" spans=\"1:").Append(prop.CellProps.Count).Append("\" s=\"1\" customFormat=\"true\" >");
             for (int i = 0; i < prop.CellProps.Count; i++)
             {
                 ShardingString s1 = WorkBookObj.AddShardingString(prop.CellProps[i].ColumnName);
@@ -199,15 +204,15 @@ namespace Frameset.Office.Excel
                     }
                     else
                     {
-                        if (GetCell(i, Prop).CellType != CellType.FORMULA)
+                        if (GetCell(i, Prop).CurCellType != CellType.FORMULA)
                         {
                             GetCell(i, Prop).SetValue(null);
                         }
                         else
                         {
-                            Formula? formula = GetCell(i, Prop).GetValue() as Formula;
+                            Formula? formula = GetCell(i, Prop).ColFourmual;
                             Trace.Assert(formula != null);
-                            formula.setExpression(CellUtils.ReturnFormulaWithPos(formualMap, columnProp.Formula, CurrentRowNum));
+                            formula.SetExpression(CellUtils.ReturnFormulaWithPos(formualMap, columnProp.Formula, CurrentRowNum));
 
                         }
                     }
@@ -239,19 +244,28 @@ namespace Frameset.Office.Excel
                         .Append("\"");
             }
             w.Append(">");
+            if (CurrentCells == null)
+            {
+                throw new ExcelException("not init!");
+            }
             for (int c = 0; c < CurrentCells.Length; ++c)
             {
-                if (CurrentCells[c] != null)
-                {
-                    CurrentCells[c].Write(w, CurrentRowNum, c);
-                }
+                CurrentCells[c]?.Write(w, Index, c, CurrentRowNum);
             }
             w.Append("</row>");
 
         }
+        public void AddListDataValidation(int col, int startRow, string formula)
+        {
+            string suffix = CellUtils.ColToString(col);
+            StringBuilder columnPrefix = new(suffix);
+            columnPrefix.Append(startRow).Append(':').Append(suffix).Append(MAX_ROWS);
+            DataValidations.Add(new DataValidation("list", columnPrefix.ToString(), [formula]));
+        }
         public void WriteEntity(object obj)
         {
-            Trace.Assert(obj.GetType().Equals(Prop.EntityType));
+            if (obj.GetType() != Prop.EntityType)
+                throw new ExcelException("write object not specify type");
             Dictionary<string, FieldContent> fieldMap = Prop.GetFieldMap();
             Trace.Assert(!fieldMap.IsNullOrEmpty(), "no property or field found");
             if (CurrentRowNum == MAX_ROWS)
@@ -264,12 +278,13 @@ namespace Frameset.Office.Excel
                 {
                     ExcelCellProp columnProp = Prop.CellProps[i];
                     object? rValue = null;
+                    Cell cell = GetCell(i, Prop);
+                    ClearValue(cell);
                     if (fieldMap.TryGetValue(columnProp.ColumnCode, out FieldContent? content))
                     {
                         rValue = content.Getter(obj);
-
-                        Cell cell = GetCell(i, Prop);
-                        Trace.Assert(rValue != null, "");
+                        if (rValue == null)
+                            continue;
                         SetValue(cell, columnProp, rValue);
                     }
                 }
@@ -278,7 +293,10 @@ namespace Frameset.Office.Excel
             }
 
         }
-
+        internal void ClearValue(Cell cell)
+        {
+            cell.SetValue(null);
+        }
         internal void SetValue(Cell cell, ExcelCellProp prop, object value)
         {
             switch (prop.ColumnType)
@@ -317,26 +335,28 @@ namespace Frameset.Office.Excel
                     }
                     else
                     {
-                        long timeTs = 0;
-                        if (long.TryParse(value.ToString(), out timeTs))
+                        if (long.TryParse(value.ToString(), out long timeTs))
                         {
                             cell.SetValue(DateUtils.ConvertDateTime(DateTimeOffset.FromUnixTimeMilliseconds(timeTs).LocalDateTime));
                         }
                     }
                     break;
                 case Constants.MetaType.FORMULA:
-                    Formula? formula = cell.GetValue() as Formula;
+                    Formula? formula = cell.ColFourmual;
                     Trace.Assert(formula != null);
-                    formula.setExpression(CellUtils.ReturnFormulaWithPos(formualMap, prop.Formula, CurrentRowNum));
+                    formula.SetExpression(CellUtils.ReturnFormulaWithPos(formualMap, prop.Formula, CurrentRowNum));
                     break;
                 case Constants.MetaType.STRING:
+                    cell.SetValue(value);
+                    break;
+                case Constants.MetaType.IMAGE:
                     cell.SetValue(value);
                     break;
             }
         }
         internal static string GetColumnDefine()
         {
-            return "<cols><col min=\"1\" max=\"1\" customWidth=\"true\"></col></cols>";
+            return "<cols><col min=\"1\" max=\"1\" width=\"15.0\" customWidth=\"true\" ></col></cols>";
         }
         public void Finish()
         {
@@ -344,18 +364,18 @@ namespace Frameset.Office.Excel
             {
                 return;
             }
-
-
             w.Append("</sheetData>");
             //写入DataValidation
             if (!DataValidations.IsNullOrEmpty())
             {
+                w.Append("<dataValidations count=\"").Append(DataValidations.Count).Append("\">");
                 foreach (DataValidation validation in DataValidations)
                 {
                     validation.WriteOut(w);
                 }
+                w.Append("</dataValidations>");
             }
-            w.Append("</worksheet>");
+            w.Append("<pageMargins left=\"0.75\" right=\"0.75\" top=\"1\" bottom=\"1\" header=\"0.5\" footer=\"0.5\"/><headerFooter/></worksheet>");
 
             w.Dispose();
             Finished = true;
@@ -382,7 +402,7 @@ namespace Frameset.Office.Excel
         }
         public Font GetDefaultFont()
         {
-            Font font = new Font(false, false, false, CellUtils.GetDefaultFontName(), 12, null, false);
+            Font font = new(false, false, false, CellUtils.GetDefaultFontName(), 12, null, false);
             return font;
         }
 
@@ -392,7 +412,7 @@ namespace Frameset.Office.Excel
         }
         public Fill GetDefaultFill()
         {
-            return Fill.NONE;
+            return Prop.DefaultFill ??  Fill.NONE;
         }
 
         internal void SetDefaultFill(Fill defaultFill)
@@ -402,7 +422,7 @@ namespace Frameset.Office.Excel
 
         public Border GetDefaultBorder()
         {
-            return Border.BLACK;
+            return defaultBorder ?? Prop.GetDefaultBorder();
         }
 
         internal void SetDefaultBorder(Border defaultBorder)
@@ -412,7 +432,7 @@ namespace Frameset.Office.Excel
 
         public Alignment GetDefaultAlignment()
         {
-            return new Alignment("center", "center", false, 0, 0);
+            return defaultAlignment ?? new Alignment("center", "center", false, 0, 0);
         }
 
         internal void SetDefaultAlignment(Alignment defaultAlignment)
@@ -423,31 +443,15 @@ namespace Frameset.Office.Excel
         {
             Trace.Assert(columnProp != null, "");
             string? numFmtStr = null;
-            switch (columnProp.ColumnType)
+            numFmtStr = columnProp.ColumnType switch
             {
-                case Constants.MetaType.LONG:
-                case Constants.MetaType.INTEGER:
-                case Constants.MetaType.BOOLEAN:
-                    numFmtStr = columnProp.Format.IsNullOrEmpty() ? OpcPackage.IMPLICIT_NUM_FMTS["1"] : columnProp.Format;
-                    break;
-                case Constants.MetaType.DOUBLE:
-                case Constants.MetaType.FLOAT:
-                    numFmtStr = columnProp.Format.IsNullOrEmpty() ? OpcPackage.IMPLICIT_NUM_FMTS["2"] : columnProp.Format;
-                    break;
-                case Constants.MetaType.DATE:
-                    numFmtStr = columnProp.Format.IsNullOrEmpty() ? "yyyy-MM-dd" : columnProp.Format;
-                    break;
-                case Constants.MetaType.TIMESTAMP:
-                    numFmtStr = columnProp.Format.IsNullOrEmpty() ? "yyyy-MM-dd hh:mm:ss" : columnProp.Format;
-                    break;
-                case Constants.MetaType.FORMULA:
-                    numFmtStr = OpcPackage.IMPLICIT_NUM_FMTS["2"];
-                    break;
-                default:
-                    numFmtStr = OpcPackage.IMPLICIT_NUM_FMTS["1"];
-                    break;
-
-            }
+                Constants.MetaType.LONG or Constants.MetaType.INTEGER or Constants.MetaType.BOOLEAN => columnProp.Format.IsNullOrEmpty() ? OpcPackage.IMPLICIT_NUM_FMTS["1"] : columnProp.Format,
+                Constants.MetaType.DOUBLE or Constants.MetaType.FLOAT => columnProp.Format.IsNullOrEmpty() ? OpcPackage.IMPLICIT_NUM_FMTS["2"] : columnProp.Format,
+                Constants.MetaType.DATE => columnProp.Format.IsNullOrEmpty() ? "yyyy-MM-dd" : columnProp.Format,
+                Constants.MetaType.TIMESTAMP => columnProp.Format.IsNullOrEmpty() ? "yyyy-MM-dd hh:mm:ss" : columnProp.Format,
+                Constants.MetaType.FORMULA => OpcPackage.IMPLICIT_NUM_FMTS["2"],
+                _ => OpcPackage.IMPLICIT_NUM_FMTS["1"],
+            };
             return numFmtStr;
         }
 

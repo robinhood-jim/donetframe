@@ -30,11 +30,11 @@ namespace Frameset.Core.Configuration
         private string appName = DEFAULT;
         private string mapperPath = null!;
         private string etcdWorkerBasePath = "/service/";
-        private string etcdmasterPath = "/service/master";
+        private readonly string etcdmasterPath = "/service/master";
         private string realIp = null!;
         private bool masterAck = false;
-        private TaskCompletionSource<bool> tcs = new TaskCompletionSource<bool>();
-        private Dictionary<string, Dictionary<string, string>> fileSystemConfig = [];
+        private readonly TaskCompletionSource<bool> tcs = new();
+        private readonly Dictionary<string, Dictionary<string, string>> fileSystemConfig = [];
         private bool useMultipleFileSystem = false;
         public static readonly string DATASOURCE = "dataSource";
         public static readonly string SERVERHOST = "etcdHost";
@@ -50,7 +50,7 @@ namespace Frameset.Core.Configuration
         private CancellationTokenSource? cancellation = null;
         private string yamlPath = null!;
         //proxy Function to support Tracing 
-        private Func<string, AbstractSqlDialect>? proxyFunc;
+        private readonly Func<string, AbstractSqlDialect>? proxyFunc;
         public ProjectConfiguration(string yamlConfigFile)
         {
             this.yamlPath = yamlConfigFile;
@@ -68,9 +68,9 @@ namespace Frameset.Core.Configuration
             {
                 yamlPath = AppDomain.CurrentDomain.BaseDirectory + Path.DirectorySeparatorChar + "application.yml";
             }
-            else if (string.Equals(yamlPath.Substring(0, 10), "classpath:", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(yamlPath[..4], "res:", StringComparison.OrdinalIgnoreCase))
             {
-                yamlPath = AppDomain.CurrentDomain.BaseDirectory + yamlPath.Substring(10);
+                yamlPath = string.Concat(AppDomain.CurrentDomain.BaseDirectory, yamlPath.AsSpan(4));
             }
             using StreamReader reader = File.OpenText(yamlPath);
             configDict = deserializer.Deserialize<Dictionary<string, object>>(reader);
@@ -118,7 +118,7 @@ namespace Frameset.Core.Configuration
                     string? key = entry.Key.ToString();
                     Trace.Assert(!string.IsNullOrWhiteSpace(key));
                     Dictionary<string, object>? tmpDict = entry.Value as Dictionary<string, object>;
-                    if(!tmpDict!.TryGetValue(DBTYPE, out object? dbTypeObj))
+                    if (!tmpDict!.TryGetValue(DBTYPE, out object? dbTypeObj))
                     {
                         throw new ConfigMissingException("missing config dbType");
                     }
@@ -131,7 +131,7 @@ namespace Frameset.Core.Configuration
             if (configDict.ContainsKey(FILESYSTEMS))
             {
                 configDict.TryGetValue(FILESYSTEMS, out object? fsParam);
-                Dictionary<string,object>? dict = fsParam as Dictionary<string, object>;
+                Dictionary<string, object>? dict = fsParam as Dictionary<string, object>;
                 if (!useMultipleFileSystem)
                 {
                     Trace.Assert(dict != null);
@@ -299,14 +299,14 @@ namespace Frameset.Core.Configuration
             byte[] licenseBytes = new byte[length];
             reader.Read(licenseBytes);
             WriteLicenseFile(licenseBytes);
-            using MemoryStream mstream = new MemoryStream();
-            using BinaryWriter writer = new BinaryWriter(mstream);
+            using MemoryStream mstream = new();
+            using BinaryWriter writer = new(mstream);
             writer.Write(LicenseUtils.PUBLICKEYLICACK);
             writer.Write(Encoding.UTF8.GetBytes(realIp));
             //发送信号，等待服务器响应
             client?.PutValue(etcdmasterPath, mstream.ToArray());
         }
-        private void WritePublicKey(byte[] content)
+        private static void WritePublicKey(byte[] content)
         {
             string? userPath = Directory.GetParent(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))?.FullName;
             string keyPath = userPath + Path.DirectorySeparatorChar + Environment.UserName + Path.DirectorySeparatorChar + ".robin" + Path.DirectorySeparatorChar + "publickey.pem";
@@ -330,6 +330,7 @@ namespace Frameset.Core.Configuration
         {
             client?.Dispose();
             cancellation?.Cancel();
+            GC.SuppressFinalize(this);
         }
     }
 }

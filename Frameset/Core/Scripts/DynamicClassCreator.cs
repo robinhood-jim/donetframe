@@ -23,7 +23,7 @@ namespace Frameset.Core.Scripts
         }
 
 
-        public static Type CreateDynamicClass(string className, IList<DataSetColumnMeta> columns)
+        public static Type CreateDynamicClass(string className, List<DataSetColumnMeta> columns)
         {
             TypeBuilder typeBuilder = moduleBuilder.DefineType(className, TypeAttributes.Public | TypeAttributes.Class);
             Trace.Assert(!columns.IsNullOrEmpty());
@@ -48,7 +48,7 @@ namespace Frameset.Core.Scripts
             }
             return typeBuilder.CreateType();
         }
-        public static Type CreateDynamicFieldClass(string className, IList<DataSetColumnMeta> columns)
+        public static Type CreateDynamicFieldClass(string className, List<DataSetColumnMeta> columns)
         {
             TypeBuilder typeBuilder = moduleBuilder.DefineType(className, TypeAttributes.Public | TypeAttributes.Class);
             Trace.Assert(!columns.IsNullOrEmpty());

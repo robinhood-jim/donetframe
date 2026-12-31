@@ -42,6 +42,50 @@ namespace Frameset.Core.Dao.Meta
         {
             return "int8";
         }
+        public override DbParameter WrapProcedureCursor(string column)
+        {
+            return new NpgsqlParameter(column, NpgsqlDbType.Refcursor);
+        }
+
+        public override DbParameter WrapParameterDefine(string column, DbType type)
+        {
+            return new NpgsqlParameter(column, WrapDbType(type));
+        }
+        internal NpgsqlDbType WrapDbType(DbType type)
+        {
+            return type switch
+            {
+                DbType.AnsiString => NpgsqlDbType.Varchar,
+                DbType.Binary => NpgsqlDbType.Bytea,
+                DbType.Byte => NpgsqlDbType.Bit,
+                DbType.Boolean => NpgsqlDbType.Boolean,
+                DbType.Currency => NpgsqlDbType.Money,
+                DbType.Date => NpgsqlDbType.Date,
+                DbType.DateTime => NpgsqlDbType.Timestamp,
+                DbType.Decimal => NpgsqlDbType.Numeric,
+                DbType.Double => NpgsqlDbType.Double,
+                DbType.Guid => NpgsqlDbType.Varchar,
+                DbType.Int16 => NpgsqlDbType.Smallint,
+                DbType.Int32 => NpgsqlDbType.Integer,
+                DbType.Int64 => NpgsqlDbType.Bigint,
+                DbType.Object => NpgsqlDbType.Bytea,
+                DbType.SByte => NpgsqlDbType.Bytea,
+                DbType.Single => NpgsqlDbType.Numeric,
+                DbType.String => NpgsqlDbType.Varchar,
+                DbType.Time => NpgsqlDbType.Time,
+                DbType.UInt16 => NpgsqlDbType.Smallint,
+                DbType.UInt32 => NpgsqlDbType.Integer,
+                DbType.UInt64 => NpgsqlDbType.Bigint,
+                DbType.VarNumeric => NpgsqlDbType.Numeric,
+                DbType.AnsiStringFixedLength => NpgsqlDbType.Char,
+                DbType.StringFixedLength => NpgsqlDbType.Char,
+                DbType.Xml => NpgsqlDbType.Xml,
+                DbType.DateTime2 => NpgsqlDbType.Timestamp,
+                DbType.DateTimeOffset => NpgsqlDbType.Timestamp,
+                _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+            };
+        }
+
         public override string GetConnectionString(DbConnectInfo info)
         {
             NpgsqlConnectionStringBuilder builder = new NpgsqlConnectionStringBuilder();

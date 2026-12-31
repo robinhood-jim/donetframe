@@ -5,10 +5,10 @@ namespace Frameset.Core.Annotation
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false)]
     public class AutoInjectAttribute : Attribute
     {
-        public String ResourceName
+        public String? ResourceName
         {
             get; set;
-        } = null!;
+        }
         public AutoInjectAttribute()
         {
 

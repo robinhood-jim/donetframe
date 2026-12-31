@@ -84,7 +84,7 @@ namespace Frameset.Core.Dao.Utils
 
         public string GeneratePreparedSql(IAdoDao dao, Dictionary<string, object> valueMap, Dictionary<string, int> duplicatedMap, Dictionary<Type, string> entityAliasMap)
         {
-            StringBuilder builder = new StringBuilder(0);
+            StringBuilder builder = new(0);
             bool containParenthesis = false;
             if (!Conditions.IsNullOrEmpty())
             {
@@ -253,8 +253,7 @@ namespace Frameset.Core.Dao.Utils
             {
                 if (obj.GetType().IsTypeDictionary())
                 {
-                    Dictionary<string, object>? dict = obj as Dictionary<string, object>;
-                    if (dict != null && !dict.IsNullOrEmpty() && dict.TryGetValue("fieldName", out object? fieldNameObj) && dict.TryGetValue("fieldValue", out object? fieldValue))
+                    if (obj is Dictionary<string, object> dict && !dict.IsNullOrEmpty() && dict.TryGetValue("fieldName", out object? fieldNameObj) && dict.TryGetValue("fieldValue", out object? fieldValue))
                     {
                         dict.TryGetValue("operator", out object? operObj);
                         string? operStr = operObj?.ToString();

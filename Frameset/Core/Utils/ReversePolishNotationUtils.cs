@@ -47,7 +47,7 @@ namespace Frameset.Core.Utils
                     else
                     {
                         string top = preStack.Pop();
-                        if (!comparePriority(chars[i], top[0]))
+                        if (!ComparePriority(chars[i], top[0]))
                         {
                             if (top[0].Equals(LEFTCHAR))
                             {
@@ -173,7 +173,7 @@ namespace Frameset.Core.Utils
             }
             return result;
         }
-        private static bool comparePriority(char start, char to)
+        private static bool ComparePriority(char start, char to)
         {
             if (operSymbolDict.TryGetValue(start, out int startP) && operSymbolDict.TryGetValue(to, out int toP))
             {
@@ -193,7 +193,7 @@ namespace Frameset.Core.Utils
             if (!preStack.IsNullOrEmpty())
             {
                 string top = preStack.Pop();
-                if (!comparePriority(charTemp, top[0]))
+                if (!ComparePriority(charTemp, top[0]))
                 {
                     AppendTo(queue, top);
                     PopPre(preStack, charTemp, queue);

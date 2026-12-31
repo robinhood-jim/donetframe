@@ -25,7 +25,7 @@ namespace Frameset.Office.Excel.Util
 
         public static String ColToString(int col)
         {
-            StringBuilder sb = new StringBuilder();
+            StringBuilder sb = new();
             while (col >= 0)
             {
                 sb.Append((char)('A' + (col % 26)));
@@ -45,7 +45,7 @@ namespace Frameset.Office.Excel.Util
         }
         public static string ReturnFormulaWithPos(Dictionary<string, List<CellFormula>> parseFormualMap, string formulaStr, int linePos)
         {
-            StringBuilder builder = new StringBuilder();
+            StringBuilder builder = new();
             if (!parseFormualMap.TryGetValue(formulaStr, out List<CellFormula>? formulas))
             {
                 MatchCollection matcher = Regex.Matches(formulaStr, pattern);
@@ -57,7 +57,7 @@ namespace Frameset.Office.Excel.Util
                     if (groups.Count > 0)
                     {
                         Group group = groups[0];
-                        builder.Append(formulaStr.Substring(currentPos, group.Index - currentPos));
+                        builder.Append(formulaStr.AsSpan(currentPos, group.Index - currentPos));
                         formulas.Add(new CellFormula()
                         {
                             OtherContent = formulaStr.Substring(currentPos, group.Index - currentPos)
@@ -84,7 +84,7 @@ namespace Frameset.Office.Excel.Util
                 }
                 if (currentPos < formulaStr.Length - 1)
                 {
-                    builder.Append(formulaStr.Substring(currentPos, formulaStr.Length - currentPos));
+                    builder.Append(formulaStr.AsSpan(currentPos, formulaStr.Length - currentPos));
                     formulas.Add(new CellFormula()
                     {
                         OtherContent = formulaStr.Substring(currentPos, formulaStr.Length - currentPos)

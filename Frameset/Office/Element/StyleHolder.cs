@@ -20,9 +20,9 @@ namespace Frameset.Office.Element
         public StyleHolder()
         {
             MergeCellStyle(0, "0", Font.DEFAULT, Fill.NONE, Border.NONE, null);
-            cacheFill(Fill.BLACK);
+            CacheFill(Fill.GRAY125);
         }
-        public void replaceDefaultFont(Font font)
+        public void ReplaceDefaultFont(Font font)
         {
             int oVal;
             fonts.Remove(fonts.First(x => x.Value == 0).Key, out oVal);
@@ -46,10 +46,10 @@ namespace Frameset.Office.Element
         public static int MergeCellStyle(int currentStyle, string numberFormat, Font font, Fill fill, Border border, Alignment? alignment)
         {
             CellStyle? origin = !styles.IsNullOrEmpty() ? styles.First(x => x.Value == currentStyle).Key : null;
-            CellStyle style = new CellStyle(origin, cachedValueFormat(numberFormat), cacheFont(font), cacheBorder(border), cacheFill(fill), alignment);
+            CellStyle style = new CellStyle(origin, CachedValueFormat(numberFormat), CacheFont(font), CacheFill(fill), CacheBorder(border), alignment);
             return CacheStuff(styles, style);
         }
-        static int cachedValueFormat(string valueformat)
+        static int CachedValueFormat(string valueformat)
         {
             int numFmtId = 0;
             IEnumerator<KeyValuePair<string, string>> kviter = OpcPackage.IMPLICIT_NUM_FMTS.Where(x => x.Value.Equals(valueformat)).GetEnumerator();
@@ -64,15 +64,15 @@ namespace Frameset.Office.Element
             return numFmtId;
 
         }
-        static int cacheFont(Font font)
+        static int CacheFont(Font font)
         {
             return CacheStuff<Font>(fonts, font);
         }
-        static int cacheBorder(Border b)
+        static int CacheBorder(Border b)
         {
             return CacheStuff<Border>(borders, b);
         }
-        static int cacheFill(Fill f)
+        static int CacheFill(Fill f)
         {
             return CacheStuff<Fill>(fills, f);
         }
@@ -86,7 +86,7 @@ namespace Frameset.Office.Element
             WriteContent(w, borders, "borders", (e) => e.Key.WriteOut(w));
             w.Append("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
             WriteContent(w, styles, "cellXfs", (e) => e.Key.WriteOut(w));
-
+            w.Append("<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>");
             w.Append("</styleSheet>");
         }
         private static void WriteContent<T>(XmlBufferWriter w, ConcurrentDictionary<T, int> cache, string name, Action<KeyValuePair<T, int>> consumer) where T : notnull

@@ -30,7 +30,7 @@ namespace Frameset.Core.Repo
             repository.transcationFunc = func;
             return this;
         }
-        public RepositoryBuilder<V, P> DeleteFunc(Func<IList<P>, int> func)
+        public RepositoryBuilder<V, P> DeleteFunc(Func<List<P>, int> func)
         {
             repository.deleteFunc = func;
             return this;

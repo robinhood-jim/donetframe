@@ -48,7 +48,7 @@ namespace Frameset.Common.Data.Writer
             }
             if (workBook != null)
             {
-                workBook.Finish();
+                workBook.FinishAsync().Wait();
             }
         }
 

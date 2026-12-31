@@ -38,7 +38,8 @@ namespace Frameset.Core.Common
             CLOB,
             BLOB,
             NUMERIC,
-            FORMULA
+            FORMULA,
+            IMAGE
         }
         public enum SqlType
         {
@@ -144,6 +145,13 @@ namespace Frameset.Core.Common
             SEASON,
             YEAR
         }
+        public enum ProcedureParamType
+        {
+            IN = 1,
+            OUT,
+            RETVAL,
+            CURSOR
+        }
         public static readonly List<String> DBTYPES = ["Mysql", "Oracle", "Postgres", "db2", "SqlServer", "Sybase", "ClickHouse"];
         public static MetaType MetaTypeof(string columnType)
         {
@@ -157,6 +165,19 @@ namespace Frameset.Core.Common
                 }
             }
             return metaType;
+        }
+        public static ProcedureParamType DbProcTypeof(int selection)
+        {
+            ProcedureParamType retType = ProcedureParamType.IN;
+            foreach (ProcedureParamType type in Enum.GetValues(typeof(ProcedureParamType)))
+            {
+                if (selection == (int)type)
+                {
+                    retType = type;
+                    break;
+                }
+            }
+            return retType;
         }
 
         public static MetaType MetaTypeOfType(Type targetType)
@@ -435,6 +456,8 @@ namespace Frameset.Core.Common
         public static readonly string VERIFYMETADATA = "verifyMeta";
         public static readonly string OPTIONS = "options";
         public static readonly string SCHEMA = "schema";
+        public static readonly string DEFAULT_DIALECT = "Mysql";
+        public static readonly string DEFAULTDSNAME = "core";
 
         public static readonly List<string> IGNOREPARAMS = [WHERECAUSE, HAVING, GROUPBY, ORDERBY, SELECTCOLUMS, NEWCOLUMN];
         public static readonly List<string> SQLFUNCTIONS = [SUM, AVG, MAX, MIN, CASE, CONCAT, "UPPER", "LOWER", "LEN", "ROUND", "SUBSTR", "NOW", "SYSDATE", "FORMAT", "EXP", "TRIM", "LTRIM", "RTIME", "DATE", "MONTH", "DAY", "TO_DATE", "COALESCE", "CAST"];

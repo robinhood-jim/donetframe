@@ -28,13 +28,13 @@ namespace Frameset.Core.Repo
     public class BaseRepository<V, P> : IBaseRepository<V, P> where V : BaseEntity where P : notnull
     {
         //DataSource Tag
-        internal string dsName = "core";
+        internal string dsName = Constants.DEFAULTDSNAME;
         internal EntityContent content;
         internal FieldContent pkColumn;
 
         internal Func<V, bool> saveFunc = null!;
         internal Func<V, bool> updateFunc = null!;
-        internal Func<IList<P>, int> deleteFunc = null!;
+        internal Func<List<P>, int> deleteFunc = null!;
 
         internal Func<DbConnection, DbTransaction> transcationFunc = null!;
         internal IAdoDao dao;
@@ -138,7 +138,7 @@ namespace Frameset.Core.Repo
             });
         }
 
-        public int RemoveEntity(IList<P> pks)
+        public int RemoveEntity(List<P> pks)
         {
             if (!pks.IsNullOrEmpty())
             {
@@ -182,8 +182,8 @@ namespace Frameset.Core.Repo
                     updateBuilder.Append(" and ").Append(fieldContent.FieldName).Append(" in (");
                     List<DbParameter> parameters =
                     [
-                        GetDao().GetDialect().WrapParameter("invalid", logicColumn.InvalidValue),
-                        GetDao().GetDialect().WrapParameter("valid", logicColumn.ValidValue)
+                        GetDao().GetDialect().WrapParameter($"{prefix}invalid", logicColumn.InvalidValue),
+                        GetDao().GetDialect().WrapParameter($"{prefix}valid", logicColumn.ValidValue)
                     ];
                     for (int i = 0; i < pks.Count; i++)
                     {
@@ -241,8 +241,8 @@ namespace Frameset.Core.Repo
                     updateBuilder.Append(" and (");
                     List<DbParameter> parameters =
                     [
-                        GetDao().GetDialect().WrapParameter("invalid", logicColumn.InvalidValue),
-                        GetDao().GetDialect().WrapParameter("valid", logicColumn.ValidValue)
+                        GetDao().GetDialect().WrapParameter($"{prefix}invalid", logicColumn.InvalidValue),
+                        GetDao().GetDialect().WrapParameter($"{prefix}valid", logicColumn.ValidValue)
                     ];
                     parameters.AddRange(ParameterHelper.AddQueryParam(dao, content, updateBuilder, 0,
                         out _, sqlOperator, values));
@@ -262,7 +262,7 @@ namespace Frameset.Core.Repo
             }
         }
 
-        public int RemoveLogic(IList<P> pks, string logicColumn, int status)
+        public int RemoveLogic(List<P> pks, string logicColumn, int status)
         {
             char perfix = SqlUtils.GetParameterPrefix(GetDao());
             if (!pks.IsNullOrEmpty())

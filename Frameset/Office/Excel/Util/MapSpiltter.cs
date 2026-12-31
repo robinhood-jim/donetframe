@@ -6,7 +6,6 @@ using Frameset.Office.Excel.Meta;
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 
 namespace Frameset.Office.Excel.Util
@@ -64,8 +63,8 @@ namespace Frameset.Office.Excel.Util
                     if (cells[i] != null && cells[i].GetValue() != null)
                     {
                         object? objValue = cells[i].GetValue();
-                        Trace.Assert(objValue != null);
-                        dict.TryAdd(prop.CellProps[i].ColumnCode, objValue);
+                        if (objValue != null)
+                            dict.TryAdd(prop.CellProps[i].ColumnCode, objValue);
                     }
                 }
             }
@@ -84,7 +83,7 @@ namespace Frameset.Office.Excel.Util
     {
         Dictionary<string, MethodParam> methodParam;
 
-        public Action<T, EntityEnumerator<T>> ConstuctAction
+        public Action<T, List<Cell>>? ConstuctAction
         {
             get; set;
         } = null!;
@@ -115,7 +114,7 @@ namespace Frameset.Office.Excel.Util
             }
             else
             {
-                ConstuctAction.Invoke(Current, this);
+                ConstuctAction.Invoke(Current, cells);
             }
         }
 

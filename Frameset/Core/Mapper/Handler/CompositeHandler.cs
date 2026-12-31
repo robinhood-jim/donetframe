@@ -65,7 +65,7 @@ namespace Frameset.Core.Mapper.Handler
             return segment;
         }
 
-        public static void ParseElement(XmlElement element, string nameSpace, IList<AbstractSegment> segments)
+        public static void ParseElement(XmlElement element, string nameSpace, List<AbstractSegment> segments)
         {
             string elType = element.Name;
             string id = element.GetAttribute("id");

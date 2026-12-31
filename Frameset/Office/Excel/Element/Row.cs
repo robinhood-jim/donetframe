@@ -6,9 +6,9 @@ namespace Frameset.Office.Excel.Element
 {
     public class Row
     {
-        IList<Cell> cells;
+        List<Cell> cells;
         StringBuilder builder = new StringBuilder();
-        public Row(IList<Cell> cells)
+        public Row(List<Cell> cells)
         {
             this.cells = cells;
         }

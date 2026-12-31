@@ -376,10 +376,7 @@ namespace Frameset.Common.Protobuf.Utils
             {
                 return new DateTimeOffset((DateTime)value).ToUnixTimeMilliseconds();
             }
-            else
-            {
-                return (long)ConvertUtil.ParseByType(typeof(long), value);
-            }
+            return (long)ConvertUtil.ParseByType(typeof(long), value);
         }
 
 

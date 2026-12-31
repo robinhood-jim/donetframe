@@ -5,6 +5,7 @@ using Frameset.Core.FileSystem;
 using Frameset.Core.Scripts;
 using Microsoft.IdentityModel.Tokens;
 using System.Reflection;
+using Frameset.Core.Reflect;
 
 namespace Frameset.Common.Data.Reader
 {
@@ -12,7 +13,6 @@ namespace Frameset.Common.Data.Reader
     {
         private OrcReader orcreader = null!;
         private Type dynamicType = null!;
-        private readonly Dictionary<string, PropertyInfo> propMap = [];
         private IEnumerator<object> values = null!;
         public OrcIterator(DataCollectionDefine define) : base(define)
         {
@@ -43,12 +43,7 @@ namespace Frameset.Common.Data.Reader
                 className = "DynamicObject" + DateTime.Now.Second;
             }
             dynamicType = DynamicClassCreator.CreateDynamicClass(className, MetaDefine.ColumnList);
-            PropertyInfo[] infos = dynamicType.GetProperties();
-            foreach (PropertyInfo info in infos)
-            {
-                propMap.TryAdd(info.Name, info);
-            }
-
+           
             orcreader = new OrcReader(dynamicType, inputStream);
             values = orcreader.Read().GetEnumerator();
         }
@@ -74,9 +69,7 @@ namespace Frameset.Common.Data.Reader
                     {
                         continue;
                     }
-                    PropertyInfo? info;
-                    propMap.TryGetValue(column.ColumnCode, out info);
-                    object? value = info?.GetGetMethod()?.Invoke(obj, null);
+                    object? value = ReflectionUtils.GetGetter(dynamicType, column.ColumnCode).Invoke(obj);
                     if (value != null)
                     {
                         CachedValue.TryAdd(column.ColumnCode, value);

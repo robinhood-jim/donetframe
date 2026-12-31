@@ -57,6 +57,10 @@ namespace Frameset.Core.Dao.Meta
         {
             throw new NotSupportedException("");
         }
+        public virtual DbParameter? WrapProcedureCursor(string column)
+        {
+            throw new NotSupportedException("");
+        }
 
         public DbConnectInfo GetConnectInfo(string catalog, Dictionary<string, object> dict)
         {
@@ -311,7 +315,7 @@ namespace Frameset.Core.Dao.Meta
         {
             return SqlDialectHelper.GeSqlType(dbColumnType.ToLower());
         }
-        protected int BatchInsert<T>(IAdoDao dao, DbConnection dbConnection, List<T> entitys, Func<DbDataAdapter, IList<FieldContent>, int> addParameterFunc, int batchSize = 1000)
+        protected int BatchInsert<T>(IAdoDao dao, DbConnection dbConnection, List<T> entitys, Func<DbDataAdapter, List<FieldContent>, int> addParameterFunc, int batchSize = 1000)
         {
             CheckTypeExists(typeof(T));
             EntityContent entityContent = EntityReflectUtils.GetEntityInfo(typeof(T));
@@ -359,6 +363,7 @@ namespace Frameset.Core.Dao.Meta
         public abstract DbCommand GetDbCommand(DbConnection connection);
         public abstract DbParameter WrapParameter(int pos, object value);
         public abstract DbParameter WrapParameter(string column, object value);
+        public abstract DbParameter WrapParameterDefine(string column, DbType type);
         public abstract Constants.DbType GetDbType();
         public virtual int BatchInsert<T>(IAdoDao dao, DbConnection dbConnection, List<T> entitys, int batchSize = 1000)
         {

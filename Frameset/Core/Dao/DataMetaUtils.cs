@@ -23,15 +23,18 @@ namespace Frameset.Core.Dao
             string resourceName = "Frameset.Resources.configQuery.xml";
             Assembly _assembly = Assembly.GetExecutingAssembly();
             using Stream? stream = _assembly.GetManifestResourceStream(resourceName);
-            if (stream == null)
+            if (stream != null)
+            {
+                XmlUtils.ReadConfigDict(stream, "SQLS", "ID", constraintsQuerys);
+            }
+            else
             {
                 throw new NotFoundException("resource configQuery.xml Missing");
             }
-            XmlUtils.ReadConfigDict(stream, "SQLS", "ID", constraintsQuerys);
         }
         public static List<ColumnMeta> GetTableColumns(IAdoDao dao, DbConnection connection, string tableName)
         {
-            List<ColumnMeta> list = [];
+            List<ColumnMeta> list;
             Constants.DbType dbType = Constants.DbTypeOf(dao.GetDbTypeStr());
             try
             {
@@ -93,7 +96,7 @@ namespace Frameset.Core.Dao
                 DataTable tables = connection.GetSchema("Tables", restrictionValues);
                 foreach (DataRow row in tables.Rows)
                 {
-                    TableMeta meta = new TableMeta();
+                    TableMeta meta = new();
                     string? tableName = row["TABLE_NAME"].ToString();
                     if (!string.IsNullOrWhiteSpace(tableName))
                     {
@@ -232,47 +235,26 @@ namespace Frameset.Core.Dao
                     throw new NotFoundException($"{columnUpper} not found");
                 }
             }
-            retobj = reader[columnUpper];
+            else
+                retobj = reader[columnUpper];
             return retobj;
         }
 
         public static Type GetValueType(Constants.MetaType type)
         {
-            Type retType;
-            switch (type)
+            Type retType = type switch
             {
-                case Constants.MetaType.SHORT:
-                    retType = typeof(short);
-                    break;
-                case Constants.MetaType.INTEGER:
-                    retType = typeof(int);
-                    break;
-                case Constants.MetaType.LONG:
-                    retType = typeof(long);
-                    break;
-                case Constants.MetaType.DOUBLE:
-                    retType = typeof(double);
-                    break;
-                case Constants.MetaType.FLOAT:
-                    retType = typeof(float);
-                    break;
-                case Constants.MetaType.CLOB:
-                case Constants.MetaType.STRING:
-                    retType = typeof(string);
-                    break;
-                case Constants.MetaType.BLOB:
-                    retType = typeof(byte[]);
-                    break;
-                case Constants.MetaType.TIMESTAMP:
-                    retType = typeof(DateTime);
-                    break;
-                case Constants.MetaType.DATE:
-                    retType = typeof(DateTime);
-                    break;
-                default:
-                    retType = typeof(string);
-                    break;
-            }
+                Constants.MetaType.SHORT => typeof(short),
+                Constants.MetaType.INTEGER => typeof(int),
+                Constants.MetaType.LONG => typeof(long),
+                Constants.MetaType.DOUBLE => typeof(double),
+                Constants.MetaType.FLOAT => typeof(float),
+                Constants.MetaType.CLOB or Constants.MetaType.STRING => typeof(string),
+                Constants.MetaType.BLOB => typeof(byte[]),
+                Constants.MetaType.TIMESTAMP => typeof(DateTime),
+                Constants.MetaType.DATE => typeof(DateTime),
+                _ => typeof(string),
+            };
             return retType;
         }
         public static Constants.MetaType GetMetaType(PropertyInfo info)

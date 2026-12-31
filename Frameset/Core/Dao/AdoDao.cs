@@ -27,7 +27,7 @@ namespace Frameset.Core.Dao
     public class AdoDao : IAdoDao
     {
         private readonly string _connectionStr;
-        private readonly string _dbTypeStr = "Mysql";
+        private readonly string _dbTypeStr = Constants.DEFAULT_DIALECT; //default is mysql
         private readonly ISqlDialect _dataMeta = null!;
         private readonly Constants.DbType _dbType = Constants.DbType.Mysql;
         private string _schema = string.Empty;
@@ -214,7 +214,7 @@ namespace Frameset.Core.Dao
                         {
                             string? columnName = parameters1[i].Name;
                             Trace.Assert(!string.IsNullOrWhiteSpace(columnName));
-                            if (DaoUtils.HasColumn(columns, columnName, out string? dbColName) && !string.IsNullOrWhiteSpace((dbColName)))
+                            if (DaoUtils.HasColumn(columns, columnName, out string? dbColName) && !string.IsNullOrWhiteSpace(dbColName))
                             {
                                 var val = reader[dbColName];
                                 constructorArgs[i] = val == DBNull.Value ? null : ConvertUtil.ParseByType(parameters1[i].ParameterType, val);
@@ -331,7 +331,7 @@ namespace Frameset.Core.Dao
         {
             GetSqlAndParameterByCondition<V>(condition, out StringBuilder builder, out Dictionary<string, object> queryParameter);
             using DbDataReader reader = DaoUtils.QueryRetReaderByCondition(this, command, condition, builder, queryParameter, query);
-            DataTable table = new DataTable();
+            DataTable table = new();
             table.Load(reader);
             Dictionary<string, FieldContent> fields = EntityReflectUtils.GetFieldsMap(typeof(V));
             List<string> columns = fields.Keys.ToList();
@@ -388,7 +388,7 @@ namespace Frameset.Core.Dao
                 methodMap = AnnotationUtils.ReflectObject(retType);
             }
             DaoUtils.AppendParameters(command, _dataMeta, paramMap);
-            List<object> retList = new List<object>();
+            List<object> retList = [];
             using DbDataReader reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -409,7 +409,7 @@ namespace Frameset.Core.Dao
                     else
                     {
                         Trace.Assert(methodMap != null);
-                        List<string> columns = methodMap.Keys.ToList();
+                        List<string> columns = [.. methodMap.Keys];
                         if (map == null || !map.MappingColumns.TryGetValue(columnName, out string? mappingColumn))
                         {
                             mappingColumn = StringUtils.CamelCaseUpperConvert(columnName);
@@ -609,6 +609,74 @@ namespace Frameset.Core.Dao
             return GetDialect().BatchInsert(this, connection, list, batchSize);
         }
         #endregion
+        #region Store Procedure
+        public int ExecuteProcedure(DbCommand command, string procedureName, Dictionary<string, (Constants.ProcedureParamType, DbType, object?)> paramDict, out Dictionary<string, object?>? retDict, out IDataReader? reader)
+        {
+            command.CommandText = procedureName;
+            command.Parameters.Clear();
+            command.CommandType = CommandType.StoredProcedure;
+            retDict = [];
+            reader = null;
+            bool containCursor = false;
+            int returnEffect = 0;
+            Dictionary<string, DbParameter> parameterDict = [];
+            List<string> outputParameters = [];
+            foreach (var entry in paramDict)
+            {
+                DbParameter? parameter = null;
+                switch (entry.Value.Item1)
+                {
+                    case Constants.ProcedureParamType.IN:
+                        parameter = _dataMeta.WrapParameterDefine(entry.Key, entry.Value.Item2);
+                        parameter.Direction = ParameterDirection.Input;
+                        if (entry.Value.Item3 == null)
+                        {
+                            throw new ConfigIncorrectException("input parameter must assign value");
+                        }
+                        parameter.Value = entry.Value.Item3;
+                        break;
+                    case Constants.ProcedureParamType.OUT:
+                        parameter = _dataMeta.WrapParameterDefine(entry.Key, entry.Value.Item2);
+                        parameter.Direction = ParameterDirection.Output;
+                        outputParameters.Add(entry.Key);
+                        break;
+                    case Constants.ProcedureParamType.RETVAL:
+                        parameter = _dataMeta.WrapParameterDefine(entry.Key, entry.Value.Item2);
+                        parameter.Direction = ParameterDirection.ReturnValue;
+                        outputParameters.Add(entry.Key);
+                        break;
+                    case Constants.ProcedureParamType.CURSOR:
+                        parameter = _dataMeta.WrapProcedureCursor(entry.Key);
+                        if (parameter != null)
+                        {
+                            parameter.Direction = ParameterDirection.Output;
+                        }
+                        containCursor = true;
+                        break;
+                }
+                if (parameter != null)
+                {
+                    command.Parameters.Add(parameter);
+                    parameterDict.TryAdd(entry.Key, parameter);
+                }
+            }
+            command.Prepare();
+            if (!containCursor)
+            {
+                returnEffect = command.ExecuteNonQuery();
+            }
+            else
+            {
+                reader = command.ExecuteReader();
+            }
+            foreach (string parama in outputParameters)
+            {
+                if (parameterDict.TryGetValue(parama, out DbParameter? parameter))
+                    retDict.TryAdd(parama, parameter.Value);
+            }
+            return returnEffect;
+        }
+        #endregion
         public string GetConnectString()
         {
             return _connectionStr;
@@ -629,24 +697,26 @@ namespace Frameset.Core.Dao
         }
         public string GetCurrentSchema()
         {
-            if(!string.IsNullOrWhiteSpace(_schema))
+            if (!string.IsNullOrWhiteSpace(_schema))
                 return _schema;
             if (_dbType == Constants.DbType.Mysql)
                 return _catalog;
             return _dataMeta.GetDefaultScheam();
         }
-       
+
         public DbParameter WrapParameter(string key, object value)
         {
             return _dataMeta.WrapParameter(key, value);
         }
+
         public void Dispose()
         {
             Dispose(true);
+            GC.SuppressFinalize(this);
         }
         protected void Dispose(bool disposable)
         {
-            GC.SuppressFinalize(this);
+
         }
     }
 }

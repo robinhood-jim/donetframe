@@ -163,7 +163,6 @@ public class DbOperationHacker
             {
                 if (exception != null)
                 {
-                    // 💡 必须先显式改变 Status 为 Error。因为 OTel 的 RecordException 默认只记录事件日志，不改动 Span 的整体成功/失败标记
                     dbActivity.SetStatus(ActivityStatusCode.Error, exception.Message);
                     // 将异常序列化到追踪链的错误面板中
                     GlobalTracer.FailedTrace(dbActivity, exception);
